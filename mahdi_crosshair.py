@@ -8,7 +8,7 @@ from tkinter import colorchooser, filedialog, messagebox
 
 import customtkinter as ctk
 
-VERSION = 1
+VERSION = 2
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -33,7 +33,10 @@ if version_of(new_code) > VERSION:
     raise SystemExit
 
 user32 = ctypes.windll.user32
-BG, SIDE, CARD, FG, ACCENT, MUTED = "#0f1115", "#151821", "#1c202b", "#eef0f5", "#ff5a36", "#8b93a7"
+# colors are (light mode, dark mode)
+BG, SIDE, CARD = ("#f3f4f7", "#0f1115"), ("#e4e7ee", "#151821"), ("#ffffff", "#1c202b")
+FG, MUTED = ("#151821", "#eef0f5"), ("#5d6475", "#8b93a7")
+ACCENT, TILE = "#ff5a36", "#1c202b"  # crosshair tiles stay dark
 TRANSPARENT = "#010101"
 SIZE = 300
 C = SIZE // 2
@@ -104,7 +107,7 @@ root.title("Mahdi Crosshair")
 root.geometry("1040x640")
 root.resizable(False, False)
 
-current, cfg, updaters, cards = {}, {"opacity": 100, "x": 0, "y": 0}, [], []
+current, cfg, updaters, cards = {}, {"opacity": 100, "x": 0, "y": 0, "theme": "dark"}, [], []
 image, selected = None, None
 show = tk.BooleanVar(value=True)
 SAVE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair.json")
@@ -145,7 +148,7 @@ def refresh():
     status.configure(text="● ACTIVE" if show.get() else "● HIDDEN",
                      text_color="#3ddc84" if show.get() else MUTED)
     for i, card in enumerate(cards):
-        card.configure(border_color=ACCENT if i == selected else CARD)
+        card.configure(border_color=ACCENT if i == selected else TILE)
 
 
 def sync():
@@ -245,9 +248,9 @@ for name in ("Crosshairs", "Designer", "Import", "Settings", "Help"):
 grid = ctk.CTkFrame(pages["Crosshairs"], fg_color=BG)
 grid.pack(anchor="w")
 for i, code in enumerate(PRESETS):
-    card = ctk.CTkFrame(grid, fg_color=CARD, corner_radius=12, border_width=2, border_color=CARD)
+    card = ctk.CTkFrame(grid, fg_color=TILE, corner_radius=12, border_width=2, border_color=TILE)
     card.grid(row=i // 4, column=i % 4, padx=5, pady=5)
-    cv = tk.Canvas(card, width=100, height=92, bg=CARD, highlightthickness=0, cursor="hand2")
+    cv = tk.Canvas(card, width=100, height=92, bg=TILE, highlightthickness=0, cursor="hand2")
     cv.pack(padx=8, pady=8)
     draw_cross(cv, 50, 46, read_code(code))
     cv.bind("<Button-1>", lambda e, n=i: use(read_code(PRESETS[n]), n))
@@ -306,7 +309,8 @@ r = row(design, "Color")
 button(r, "+", pick_color, width=30, fg_color=BG).pack(side="right", padx=(4, 10))
 for n in range(7, -1, -1):
     ctk.CTkButton(r, text="", width=24, height=24, corner_radius=12, fg_color=COLORS[n],
-                  hover_color=COLORS[n], command=lambda n=n: change("c", n)).pack(side="right", padx=2)
+                  hover_color=COLORS[n], border_width=1, border_color=MUTED,
+                  command=lambda n=n: change("c", n)).pack(side="right", padx=2)
 
 
 def stat(key, default):
@@ -376,6 +380,16 @@ def reset_settings():
     sync()
 
 
+def toggle_theme():
+    cfg["theme"] = "dark" if theme_switch.get() else "light"
+    ctk.set_appearance_mode(cfg["theme"])
+
+
+theme_switch = ctk.CTkSwitch(row(pages["Settings"], "Dark mode"), text="", width=46,
+                             progress_color=ACCENT, command=toggle_theme)
+theme_switch.pack(side="right", padx=10)
+updaters.append(lambda: theme_switch.select() if cfg["theme"] == "dark"
+                else theme_switch.deselect())
 slider(pages["Settings"], "Opacity (%)", 20, 100, *setting("opacity"))
 slider(pages["Settings"], "Left / right", -200, 200, *setting("x"))
 slider(pages["Settings"], "Up / down", -200, 200, *setting("y"))
@@ -419,6 +433,7 @@ def load():
         with open(SAVE_FILE) as f:
             saved = json.load(f)
         cfg.update(opacity=int(saved["opacity"]), x=int(saved["x"]), y=int(saved["y"]))
+        cfg["theme"] = "light" if saved.get("theme") == "light" else "dark"
         return read_code(saved["code"])
     except (OSError, ValueError, KeyError, TypeError):
         return read_code(MY_CODE)
@@ -436,6 +451,7 @@ def close():
 root.protocol("WM_DELETE_WINDOW", close)
 open_page("Crosshairs")
 use(load())
+ctk.set_appearance_mode(cfg["theme"])
 place()
 root.update()
 # mouse clicks go through the crosshair
