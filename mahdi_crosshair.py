@@ -8,7 +8,7 @@ from tkinter import colorchooser, filedialog, messagebox
 
 import customtkinter as ctk
 
-VERSION = 4
+VERSION = 5
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -113,7 +113,7 @@ def draw_cross(cv, cx, cy, data):
 ctk.set_appearance_mode("dark")
 root = ctk.CTk(fg_color=BG)
 root.title("Mahdi Crosshair")
-root.geometry("1040x640")
+root.geometry("1100x700")
 root.resizable(False, False)
 
 current, cfg, updaters, cards = {}, {"opacity": 100, "x": 0, "y": 0, "theme": "dark", "fav": []}, [], {}
@@ -150,11 +150,11 @@ def refresh():
     overlay.attributes("-alpha", cfg["opacity"] / 100 if show.get() else 0.0)
     if image:
         screen.create_image(C, C, image=image)
-        preview.create_image(100, 100, image=image)
+        preview.create_image(180, 110, image=image)
     else:
         draw_cross(screen, C, C, current)
-        draw_cross(preview, 100, 100, current)
-        preview.scale("all", 100, 100, 4, 4)
+        draw_cross(preview, 180, 110, current)
+        preview.scale("all", 180, 110, 5, 5)
     status.configure(text="● ACTIVE" if show.get() else "● HIDDEN",
                      text_color="#3ddc84" if show.get() else MUTED)
     fav_button.configure(text="★ Saved" if code_text() in cfg["fav"] else "☆ Save crosshair")
@@ -205,40 +205,19 @@ def place():
 side = ctk.CTkFrame(root, height=64, fg_color=SIDE, corner_radius=0)
 side.pack(side="top", fill="x")
 side.pack_propagate(False)
-right = ctk.CTkFrame(root, width=240, fg_color=SIDE, corner_radius=16)
-right.pack(side="right", fill="y", padx=(0, 14), pady=14)
-right.pack_propagate(False)
 main = ctk.CTkFrame(root, fg_color=BG)
-main.pack(side="left", fill="both", expand=True, padx=20, pady=18)
-
-label(right, "LIVE PREVIEW", 12, True, MUTED).pack(pady=(20, 10))
-preview = tk.Canvas(right, width=200, height=200, bg="#3a4250", highlightthickness=0)
-preview.pack()
-status = label(right, "", 14, True)
-status.pack(pady=14)
-ctk.CTkSwitch(right, text="Visible (F6)", variable=show, onvalue=True, offvalue=False,
-              progress_color=ACCENT, font=font(13), command=refresh).pack()
-
-
-def toggle_fav():
-    if image:
-        return
-    code = code_text()
-    if code in cfg["fav"]:
-        cfg["fav"].remove(code)
-    else:
-        cfg["fav"].append(code)
-    refresh()
-    if chips.get() == "Saved":
-        show_filter("Saved")
-
-
-fav_button = button(right, "☆ Save crosshair", toggle_fav)
-fav_button.pack(fill="x", padx=16, pady=18)
-
+main.pack(fill="both", expand=True, padx=18, pady=14)
 label(side, "MAHDI", 20, True).pack(side="left", padx=(18, 5))
 label(side, "CROSSHAIR", 20, True, ACCENT).pack(side="left", padx=(0, 20))
 pages, nav = {}, {}
+
+
+def open_page(name):
+    for key in pages:
+        pages[key].pack_forget()
+        nav[key].configure(fg_color=ACCENT if key == name else "transparent",
+                           text_color="#ffffff" if key == name else FG)
+    pages[name].pack(fill="both", expand=True)
 
 
 def check_update():
@@ -261,24 +240,19 @@ def check_update():
 
 button(side, "Check for update", check_update, width=130).pack(side="right", padx=14)
 label(side, f"v{VERSION}", 11, False, MUTED).pack(side="right")
-
-
-def open_page(name):
-    for key in pages:
-        pages[key].pack_forget()
-        nav[key].configure(fg_color=ACCENT if key == name else "transparent",
-                           text_color="#ffffff" if key == name else FG)
-    pages[name].pack(fill="both", expand=True)
-
-
-for name in ("Crosshairs", "Designer", "Import", "Settings", "Help"):
+for name in ("Studio", "Import", "Settings", "Help"):
     pages[name] = ctk.CTkFrame(main, fg_color=BG)
-    label(pages[name], name, 22, True).pack(anchor="w", pady=(0, 14))
+    if name != "Studio":
+        label(pages[name], name, 22, True).pack(anchor="w", pady=(0, 14))
     nav[name] = button(side, name, lambda n=name: open_page(n), width=90,
                        fg_color="transparent")
     nav[name].pack(side="left", padx=2)
 
-# crosshair gallery: color filters, 10 cards at a time
+# bottom strip: filters and crosshairs
+bottom = ctk.CTkFrame(pages["Studio"], fg_color=BG)
+bottom.pack(side="bottom", fill="x", pady=(10, 0))
+bar = ctk.CTkFrame(bottom, fg_color=BG)
+bar.pack(fill="x")
 COLOR_FILTERS = {"White": "0", "Green": "1", "Cyan": "5", "Red": "7"}
 items = list(PRESETS)
 
@@ -290,19 +264,16 @@ def pick(code):
 def add_cards():
     for i in range(len(cards), min(len(cards) + 10, len(items))):
         code = items[i]
-        card = ctk.CTkFrame(grid, fg_color=TILE, corner_radius=14, border_width=2,
+        card = ctk.CTkFrame(grid, fg_color=TILE, corner_radius=12, border_width=2,
                             border_color=ACCENT if code == marked else TILE)
-        card.grid(row=i // 5, column=i % 5, padx=4, pady=4)
-        cv = tk.Canvas(card, width=108, height=90, bg=TILE, highlightthickness=0, cursor="hand2")
-        cv.pack(padx=8, pady=8)
-        draw_cross(cv, 54, 45, read_code(code))
+        card.grid(row=0, column=i, padx=4)
+        cv = tk.Canvas(card, width=76, height=66, bg=TILE, highlightthickness=0, cursor="hand2")
+        cv.pack(padx=7, pady=7)
+        draw_cross(cv, 38, 33, read_code(code))
         cv.bind("<Button-1>", lambda e, c=code: pick(c))
         cards[code] = card
-    if len(cards) < len(items):
-        more.configure(text=f"Show more  ({len(cards)} / {len(items)})")
-        more.pack(fill="x", pady=12, padx=(0, 6))
-    else:
-        more.pack_forget()
+    more.configure(text=f"Show more  ({len(cards)} / {len(items)})",
+                   state="normal" if len(cards) < len(items) else "disabled")
 
 
 def show_filter(name):
@@ -315,21 +286,34 @@ def show_filter(name):
         items[:] = [c for c in PRESETS
                     if name == "All" or read_code(c).get("c", "0") == COLOR_FILTERS[name]]
     if not items:
-        label(grid, "Nothing saved yet. Pick a crosshair, then press Save.", color=MUTED).grid()
+        label(grid, "Nothing saved yet.", color=MUTED).grid(padx=12, pady=28)
     add_cards()
 
 
-chips = ctk.CTkSegmentedButton(pages["Crosshairs"], values=["All", "Saved", *COLOR_FILTERS],
+chips = ctk.CTkSegmentedButton(bar, values=["All", "Saved", *COLOR_FILTERS],
                                command=show_filter, selected_color=ACCENT,
                                selected_hover_color=ACCENT, font=font(13, True), height=34)
-chips.pack(anchor="w", pady=(0, 12))
+chips.pack(side="left")
 chips.set("All")
-gallery = ctk.CTkScrollableFrame(pages["Crosshairs"], fg_color=BG)
-gallery.pack(fill="both", expand=True)
-grid = ctk.CTkFrame(gallery, fg_color=BG)
-grid.pack(anchor="w")
-more = button(gallery, "Show more", add_cards, fg_color=ACCENT)
+more = button(bar, "Show more", add_cards, width=170)
+more.pack(side="right")
+strip = ctk.CTkScrollableFrame(bottom, orientation="horizontal", height=88, fg_color=SIDE)
+strip.pack(fill="x", pady=(8, 0))
+grid = ctk.CTkFrame(strip, fg_color=SIDE)
+grid.pack(side="left")
 add_cards()
+
+# preview on the left, editing controls beside it
+studio = ctk.CTkFrame(pages["Studio"], fg_color=BG)
+studio.pack(fill="both", expand=True)
+stage = ctk.CTkFrame(studio, fg_color=SIDE, corner_radius=16)
+stage.pack(side="left", fill="y")
+preview = tk.Canvas(stage, width=360, height=220, bg="#3a4250", highlightthickness=0)
+preview.pack(padx=14, pady=14)
+status = label(stage, "", 14, True)
+status.pack()
+ctk.CTkSwitch(stage, text="Visible (F6)", variable=show, onvalue=True, offvalue=False,
+              progress_color=ACCENT, font=font(13), command=refresh).pack(pady=6)
 
 
 def row(parent, text):
@@ -378,8 +362,27 @@ def copy_code():
     root.clipboard_append(code_text())
 
 
-design = ctk.CTkScrollableFrame(pages["Designer"], fg_color=BG)
-design.pack(fill="both", expand=True)
+def toggle_fav():
+    if image:
+        return
+    code = code_text()
+    if code in cfg["fav"]:
+        cfg["fav"].remove(code)
+    else:
+        cfg["fav"].append(code)
+    refresh()
+    if chips.get() == "Saved":
+        show_filter("Saved")
+
+
+fav_button = button(stage, "☆ Save crosshair", toggle_fav)
+fav_button.pack(fill="x", padx=14, pady=3)
+pair = ctk.CTkFrame(stage, fg_color=SIDE)
+pair.pack(pady=(3, 10))
+button(pair, "Copy code", copy_code, fg_color=ACCENT, width=172).pack(side="left", padx=4)
+button(pair, "Reset", lambda: use({"P": "1"}), width=172).pack(side="left", padx=4)
+design = ctk.CTkScrollableFrame(studio, fg_color=BG)
+design.pack(side="left", fill="both", expand=True, padx=(12, 0))
 r = row(design, "Color")
 button(r, "+", pick_color, width=30, fg_color=BG).pack(side="right", padx=(4, 10))
 for n in range(7, -1, -1):
@@ -402,9 +405,6 @@ for title, n, length, offset in (("INNER LINES", "0", 6, 3), ("OUTER LINES", "1"
     slider(design, "Length", 0, 20, *stat(n + "l", length))
     slider(design, "Thickness", 0, 10, *stat(n + "t", 2))
     slider(design, "Offset", 0, 40, *stat(n + "o", offset))
-button(design, "Copy code", copy_code, fg_color=ACCENT).pack(fill="x", pady=(14, 4), padx=(0, 6))
-button(design, "Reset to default", lambda: use({"P": "1"})).pack(fill="x", padx=(0, 6))
-
 # import page
 entry = ctk.CTkEntry(pages["Import"], placeholder_text="Paste a Valorant code here",
                      height=42, corner_radius=10, fg_color=CARD)
@@ -525,7 +525,7 @@ def close():
 
 
 root.protocol("WM_DELETE_WINDOW", close)
-open_page("Crosshairs")
+open_page("Studio")
 use(load())
 ctk.set_appearance_mode(cfg["theme"])
 place()
