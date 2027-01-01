@@ -13,7 +13,7 @@ try:
 except Exception:
     pass
 
-VERSION = 17
+VERSION = 15
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -204,44 +204,6 @@ def save():
         pass
 
 
-def _extract_codes_from_html(html):
-    # Matches Valorant crosshair codes like 0;P;c;5;h;0;...
-    found = re.findall(r"0;[Ps];[0-9A-Za-z;:-]{12,}", html)
-    cleaned, seen = [], set()
-    for raw in found:
-        code = raw.strip().rstrip(";")
-        if ";P;" not in code and not code.startswith("0;P;"):
-            continue
-        if len(read_code(code)) < 2:
-            continue
-        if code not in seen:
-            seen.add(code)
-            cleaned.append(code)
-    return cleaned
-
-
-def fetch_web_crosshairs():
-    """Fetches Valorant crosshair codes from public crosshair sites (best-effort)."""
-    sources = [
-        "https://vcrdb.net/",
-        "https://www.crosshair.gg/",
-        "https://valorantcrosshair.com/",
-    ]
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-    codes = []
-    for url in sources:
-        try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                body = resp.read().decode("utf-8", errors="ignore")
-            for c in _extract_codes_from_html(body):
-                if c not in codes:
-                    codes.append(c)
-        except Exception:
-            continue
-    return codes
-
-
 class Api:
     """Functions that the HTML menu can call."""
 
@@ -300,26 +262,6 @@ class Api:
             return f"No {name} link added yet."
         os.startfile(LINKS[name])
         return ""
-
-    def sync_web_presets(self):
-        global PRESETS
-        fetched = fetch_web_crosshairs()
-        if not fetched:
-            return {"ok": False, "added": 0, "msg": "Could not reach Valorant crosshair sites."}
-        merged = list(PRESETS)
-        added = 0
-        for c in fetched:
-            if c not in merged:
-                merged.append(c)
-                added += 1
-        PRESETS = merged[:250]
-        return {
-            "ok": True,
-            "added": added,
-            "total": len(PRESETS),
-            "presets": [tile(c) for c in PRESETS],
-            "msg": f"Synced {added} new crosshairs ({len(PRESETS)} total).",
-        }
 
     def check(self):
         try:
@@ -405,60 +347,74 @@ def overlay():
 
 
 HTML = r"""<!doctype html><meta charset="utf-8"><style>
-:root{--bg:#0d1015;--panel:#131720;--item:#1a202c;--text:#eef2f7;--muted:#8d99ae;--a:#38bdf8;--line:#252d3d}
-body.light{--bg:#f8fafc;--panel:#ffffff;--item:#f1f5f9;--text:#0f172a;--muted:#64748b;--line:#cbd5e1}
+:root{--bg:#0b0b0b;--panel:#111;--item:#1a1a1a;--text:#ededed;--muted:#8a8a8a;--a:#ff7a00;--line:#262626}
+body.light{--bg:#fff;--panel:#f5f5f5;--item:#fff;--text:#111;--muted:#666;--line:#ddd}
 *{box-sizing:border-box;margin:0}
 body{height:100vh;display:flex;flex-direction:column;overflow:hidden;font:13px "Segoe UI",sans-serif;color:var(--text);background:var(--bg)}
 header{display:flex;align-items:center;gap:8px;padding:0 14px;height:48px;background:var(--panel);border-bottom:2px solid var(--a)}
-.brand-mark{width:26px;height:26px;flex:none}
+.brand-mark{width:28px;height:28px;flex:none}
 h1{font-size:15px;margin-right:auto;display:flex;align-items:center;gap:8px}h1 b{color:var(--a)}
 main{flex:1;min-height:0;display:grid;}
 section{padding:14px;overflow:auto;display:flex;flex-direction:column;gap:9px;background:var(--panel)}
 section:nth-child(2){background:var(--bg);border-inline:1px solid var(--line)}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:var(--bg)}
-::-webkit-scrollbar-thumb{background:var(--a);border-radius:4px}
+::-webkit-scrollbar-thumb{background:var(--a);border-radius:3px}
 #ver{font-size:11px;font-weight:400;color:var(--muted)}
 main{grid-template-columns:360px 1fr}main.edit{grid-template-columns:360px 1fr 300px}
 #panel{display:none}main.edit #panel{display:flex}
 input[type=radio]{accent-color:var(--a);width:16px;height:16px;margin:0}
-button,input[type=text]{font:inherit;color:var(--text);background:var(--item);border:1px solid var(--line);border-radius:5px;padding:7px 11px}
-button{cursor:pointer;transition:border-color .15s ease}button:hover{border-color:var(--a)}
-button.on,.main{background:var(--a);border-color:var(--a);color:#061018;font-weight:600}
+button,input[type=text]{font:inherit;color:var(--text);background:var(--item);border:1px solid var(--line);border-radius:3px;padding:7px 11px}
+button{cursor:pointer}button:hover{border-color:var(--a)}
+button.on,.main{background:var(--a);border-color:var(--a);color:#000;font-weight:600}
 .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:5px}
-.tile{aspect-ratio:1;padding:0;background:#11151d}.tile.on{background:#11151d;border:2px solid var(--a)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px}
+.tile{aspect-ratio:1;padding:0;background:#161616}.tile.on{background:#161616;border:2px solid var(--a)}
 svg{width:100%;height:100%}
-#stage{flex:none;height:320px;display:grid;place-items:center;background:#11151d;border:1px solid var(--line);border-radius:6px}
+#stage{flex:none;height:320px;display:grid;place-items:center;background:#161616;border:1px solid var(--line)}
 #stage[data-bg=Sand]{background:#b9a47a}#stage[data-bg=Grass]{background:#4f7038}#stage[data-bg=Sky]{background:#9cc8ee}
 #view{width:300px;height:300px;display:grid;place-items:center}
 h3{font-size:12px;border-bottom:1px solid var(--line);padding-bottom:5px;margin-top:6px}
 label{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted)}
 label span{flex:1}label b{width:34px;text-align:right;color:var(--text)}
 input[type=range]{width:130px;accent-color:var(--a)}input[type=checkbox]{width:16px;height:16px;accent-color:var(--a)}
-.dot{width:22px;height:22px;padding:0;border-radius:50%}
-#toast{position:fixed;bottom:20px;left:50%;translate:-50%;background:var(--a);color:#061018;font-weight:600;padding:9px 16px;border-radius:5px;z-index:1000}
-#power{position:relative;width:70px;height:30px;padding:0 11px 0 0;border:0;border-radius:15px;background:#475569;color:#fff;font-size:11px;font-weight:700;text-align:right}
+.dot{width:22px;height:22px;padding:0}
+#toast{position:fixed;bottom:20px;left:50%;translate:-50%;background:var(--a);color:#000;padding:9px 16px;border-radius:3px}
+#power{position:relative;width:70px;height:30px;padding:0 11px 0 0;border:0;border-radius:15px;background:#555;color:#fff;font-size:11px;font-weight:700;text-align:right}
 #power::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff}
-#power.on{background:#22c55e;color:#052e16;padding:0 0 0 13px;text-align:left}#power.on::after{left:43px}
+#power.on{background:#6cb33f;color:#fff;padding:0 0 0 13px;text-align:left}#power.on::after{left:43px}
 
-/* Clean minimal open animation */
-#splash{position:fixed;inset:0;z-index:999;display:grid;place-items:center;background:#0d1015;transition:opacity .35s ease,visibility .35s ease}
+/* Open animation splash (no photo, glowing arc + title + orange bar) */
+#splash{position:fixed;inset:0;z-index:999;display:grid;place-items:center;background:#050505;transition:opacity .45s ease,visibility .45s ease}
 #splash.hide{opacity:0;visibility:hidden;pointer-events:none}
-.splash-wrap{display:flex;flex-direction:column;align-items:center;gap:12px;animation:cleanFade .45s ease both}
-.splash-title{font-size:21px;font-weight:700;color:#eef2f7;letter-spacing:.3px}
+.splash-box{display:flex;flex-direction:column;align-items:center;gap:18px;animation:splashIn .65s cubic-bezier(.22,1,.36,1) both}
+.splash-orb{position:relative;width:136px;height:136px;display:grid;place-items:center;border-radius:26px;background:radial-gradient(circle,rgba(255,122,0,.22) 0%,rgba(255,122,0,0) 72%)}
+.splash-arc{position:absolute;inset:10px;width:116px;height:116px;filter:drop-shadow(0 0 12px rgba(255,122,0,.65));animation:arcSpin 1.35s linear infinite}
+.splash-title{font-size:22px;font-weight:700;letter-spacing:.3px;color:#fff;display:flex;align-items:baseline;gap:6px}
 .splash-title b{color:var(--a)}
-.splash-track{width:190px;height:3px;background:#1e293b;border-radius:99px;overflow:hidden}
-.splash-fill{height:100%;width:38%;background:var(--a);border-radius:99px;animation:slideBar .95s ease-in-out infinite alternate}
-@keyframes cleanFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
-@keyframes slideBar{from{transform:translateX(-15%)}to{transform:translateX(195%)}}
+.splash-line{width:236px;height:4px;border-radius:99px;background:var(--a);box-shadow:0 0 14px rgba(255,122,0,.55);transform-origin:left;animation:lineGrow 1.15s cubic-bezier(.22,1,.36,1) both}
+@keyframes splashIn{0%{opacity:0;transform:translateY(12px) scale(.96)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes arcSpin{to{transform:rotate(360deg)}}
+@keyframes lineGrow{0%{transform:scaleX(.08);opacity:.4}100%{transform:scaleX(1);opacity:1}}
 </style>
 <div id="splash">
-  <div class="splash-wrap">
+  <div class="splash-box">
+    <div class="splash-orb">
+      <svg class="splash-arc" viewBox="0 0 120 120" fill="none">
+        <defs>
+          <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ff7a00" stop-opacity="0"/>
+            <stop offset="55%" stop-color="#ff7a00" stop-opacity=".75"/>
+            <stop offset="100%" stop-color="#ff9a2e" stop-opacity="1"/>
+          </linearGradient>
+        </defs>
+        <circle cx="60" cy="60" r="48" stroke="url(#arcGrad)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="215 90"/>
+      </svg>
+    </div>
     <div class="splash-title">Mahdi <b>Crosshair</b></div>
-    <div class="splash-track"><div class="splash-fill"></div></div>
+    <div class="splash-line"></div>
   </div>
 </div>
-<header><h1><svg class="brand-mark" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="10" stroke="#38bdf8" stroke-width="2"/><path d="M16 3v5M16 24v5M3 16h5M24 16h5" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="16" r="2" fill="#eef2f7"/></svg>Mahdi <b>Crosshair</b> <span id="ver"></span></h1><button id="sync-web">Sync Web Codes</button><button id="edit">Customize</button><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
+<header><h1><svg class="brand-mark" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="11" stroke="#ff7a00" stroke-width="2.2" stroke-dasharray="52 18"/><path d="M16 2v6M16 24v6M2 16h6M24 16h6" stroke="#ff7a00" stroke-width="2.2" stroke-linecap="round"/><circle cx="16" cy="16" r="2.2" fill="#fff"/></svg>Mahdi <b>Crosshair</b> <span id="ver"></span></h1><button id="edit">Customize</button><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
 <main>
 <section><div class="row"><b style="margin-right:auto">Crosshair (F6)</b><button id="power"></button></div>
 <div id="stage"><div id="view"></div></div>
@@ -477,7 +433,7 @@ const PLACE=[["Screen"],["Opacity","opacity",20,100],["Left / right","x",-200,20
 let P=[],S,filter="All",shown=0,sel="";
 const svg=(list,h)=>`<svg viewBox="${-h} ${-h} ${2*h} ${2*h}">`+list.map(p=>p[0]=="r"?`<rect x="${p[1]}" y="${p[2]}" width="${p[3]}" height="${p[4]}" fill="${p[5]}"/>`:p[0]=="p"?`<polygon points="${p[1]}" fill="${p[2]}"/>`:`<circle cx="${p[1]}" cy="${p[2]}" r="${p[3]}" fill="none" stroke="${p[5]}" stroke-width="${p[4]}"/>`).join("")+"</svg>";
 const el=(parent,tag,props)=>parent.appendChild(Object.assign(document.createElement(tag),props));
-let timer;function toast(t){$("toast").textContent=t;$("toast").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("toast").hidden=true,3500)}
+let timer;function toast(t){$("toast").textContent=t;$("toast").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("toast").hidden=true,3000)}
 const updaters=[];
 function control(c,place){const box=$("controls");
  if(c.length==1){el(box,"h3",{textContent:c[0]});return}
@@ -499,7 +455,7 @@ function render(state){S=state;document.body.className=S.theme;
  $("power").className=S.show?"on":"";$("power").textContent=S.show?"ON":"OFF";$("fav").textContent=S.saved?"Saved":"Save";updaters.forEach(u=>u());library()}
 async function sync(){render(await api().state())}
 function hideSplash(){
- setTimeout(()=>$("splash").classList.add("hide"),650);
+ setTimeout(()=>$("splash").classList.add("hide"),1250);
 }
 addEventListener("pywebviewready",async()=>{const start=await api().init();P=start.presets;S=start.state;$("ver").textContent="v"+start.version;
  Object.keys(FILTERS).forEach(n=>el($("filters"),"button",{textContent:n,onclick:()=>{filter=n;shown=0;library()}}));
@@ -519,14 +475,13 @@ addEventListener("pywebviewready",async()=>{const start=await api().init();P=sta
  $("reset").onclick=async()=>render(await api().reset());
  $("import").onclick=()=>$("png").click();
  $("png").onchange=()=>{const f=new FileReader();f.onload=async()=>render(await api().image(f.result));f.readAsDataURL($("png").files[0])};
- $("sync-web").onclick=async()=>{toast("Syncing Valorant crosshairs...");const r=await api().sync_web_presets();if(r.ok){P=r.presets;library()}toast(r.msg)};
  $("update").onclick=async()=>{const r=await api().check();if(!r.new)toast(r.msg);else if(confirm(`Version ${r.new} is available. Install it?`))toast(await api().install())};
  render(S);hideSplash()});
 </script>"""
 
 load()
 window = webview.create_window("Mahdi Crosshair", html=HTML, js_api=Api(), width=1220,
-                               height=780, min_size=(1040, 660), background_color="#0d1015")
+                               height=780, min_size=(1040, 660), background_color="#0b0b0b")
 thread = threading.Thread(target=overlay, daemon=True)
 thread.start()
 webview.start()
