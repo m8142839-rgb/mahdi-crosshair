@@ -13,7 +13,7 @@ try:
 except Exception:
     pass
 
-VERSION = 11
+VERSION = 12
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -343,17 +343,18 @@ body.light{--bg:#fff;--panel:#f5f5f5;--item:#fff;--text:#111;--muted:#666;--line
 body{height:100vh;display:flex;flex-direction:column;overflow:hidden;font:13px "Segoe UI",sans-serif;color:var(--text);background:var(--bg)}
 header{display:flex;align-items:center;gap:8px;padding:0 14px;height:48px;background:var(--panel);border-bottom:2px solid var(--a)}
 h1{font-size:15px;margin-right:auto}h1 b{color:var(--a)}
-main{flex:1;min-height:0;display:grid;grid-template-columns:290px 1fr 310px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:360px 1fr 300px}
 section{padding:14px;overflow:auto;display:flex;flex-direction:column;gap:9px;background:var(--panel)}
 section:nth-child(2){background:var(--bg);border-inline:1px solid var(--line)}
+#show{order:-1}label:has(#show){justify-content:flex-start;color:var(--text)}label:has(#show) span{flex:none}
 button,input[type=text]{font:inherit;color:var(--text);background:var(--item);border:1px solid var(--line);border-radius:3px;padding:7px 11px}
 button{cursor:pointer}button:hover{border-color:var(--a)}
 button.on,.main{background:var(--a);border-color:var(--a);color:#000;font-weight:600}
 .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px}
 .tile{aspect-ratio:1;padding:0;background:#161616}.tile.on{background:#161616;border:2px solid var(--a)}
 svg{width:100%;height:100%}
-#stage{flex:1;min-height:200px;display:grid;place-items:center;background:#161616;border:1px solid var(--line)}
+#stage{flex:none;height:320px;display:grid;place-items:center;background:#161616;border:1px solid var(--line)}
 #stage[data-bg=Sand]{background:#b9a47a}#stage[data-bg=Grass]{background:#4f7038}#stage[data-bg=Sky]{background:#9cc8ee}
 #view{width:300px;height:300px;display:grid;place-items:center}
 h3{font-size:12px;border-bottom:1px solid var(--line);padding-bottom:5px;margin-top:6px}
@@ -365,12 +366,12 @@ input[type=range]{width:130px;accent-color:var(--a)}input[type=checkbox]{width:1
 </style>
 <header><h1>Mahdi <b>Crosshair</b></h1><span id="ver"></span><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
 <main>
-<section><h3>Library</h3><div class="row" id="filters"></div><div id="grid"></div><button id="more">Show more</button></section>
-<section><div id="stage"><div id="view"></div></div>
+<section><label><span>Visible (F6)</span><input type="checkbox" id="show"></label>
+<div id="stage"><div id="view"></div></div>
 <div class="row" id="scenes"></div>
-<label><span>Visible (F6)</span><input type="checkbox" id="show"></label>
 <div class="row"><input type="text" id="code" placeholder="Valorant code" style="flex:1"><button id="apply">Apply</button><button id="copy">Copy</button></div>
 <div class="row"><button id="fav" class="main">Save</button><button id="import">Import PNG</button><input type="file" id="png" accept=".png,.gif" hidden><span style="color:var(--muted)">F7 next &middot; F8 minimize</span></div></section>
+<section><h3>Library</h3><div class="row" id="filters"></div><div id="grid"></div><button id="more">Show more</button></section>
 <section><h3>Color</h3><div class="row" id="colors"></div><div id="controls" style="display:contents"></div><button id="reset">Reset crosshair</button></section>
 </main><div id="toast" hidden></div>
 <script>
@@ -378,7 +379,7 @@ const $=id=>document.getElementById(id),api=()=>window.pywebview.api;
 const HEX=["#fff","#0f0","#7fff00","#dfff00","#ff0","#0ff","#f0f","#f00"],FILTERS={All:"",White:"0",Green:"1",Cyan:"5",Red:"7",Saved:""};
 const LOOK=[["Style"],["Outline","h",1],["Outline size","t",1,1,6],["Center dot","d",0],["Dot size","z",2,1,6],["Inner lines"],["Show","0b",1],["Length","0l",6,0,20],["Thickness","0t",2,0,10],["Gap","0o",3,0,40],["Outer lines"],["Show","1b",1],["Length","1l",2,0,20],["Thickness","1t",2,0,10],["Gap","1o",10,0,40]];
 const PLACE=[["Screen"],["Opacity","opacity",20,100],["Left / right","x",-200,200],["Up / down","y",-200,200]];
-let P=[],S,filter="All",shown=12,sel="";
+let P=[],S,filter="All",shown=20,sel="";
 const svg=(list,h)=>`<svg viewBox="${-h} ${-h} ${2*h} ${2*h}">`+list.map(p=>p[0]=="r"?`<rect x="${p[1]}" y="${p[2]}" width="${p[3]}" height="${p[4]}" fill="${p[5]}"/>`:p[0]=="p"?`<polygon points="${p[1]}" fill="${p[2]}"/>`:`<circle cx="${p[1]}" cy="${p[2]}" r="${p[3]}" fill="none" stroke="${p[5]}" stroke-width="${p[4]}"/>`).join("")+"</svg>";
 const el=(parent,tag,props)=>parent.appendChild(Object.assign(document.createElement(tag),props));
 let timer;function toast(t){$("toast").textContent=t;$("toast").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("toast").hidden=true,3000)}
@@ -400,12 +401,12 @@ function render(state){S=state;document.body.className=S.theme;
  $("show").checked=S.show;$("fav").textContent=S.saved?"Saved":"Save";updaters.forEach(u=>u());library()}
 async function sync(){render(await api().state())}
 addEventListener("pywebviewready",async()=>{const start=await api().init();P=start.presets;S=start.state;$("ver").textContent="v"+start.version;
- Object.keys(FILTERS).forEach(n=>el($("filters"),"button",{textContent:n,onclick:()=>{filter=n;shown=12;library()}}));
+ Object.keys(FILTERS).forEach(n=>el($("filters"),"button",{textContent:n,onclick:()=>{filter=n;shown=20;library()}}));
  ["Night","Sand","Grass","Sky"].forEach(n=>el($("scenes"),"button",{textContent:n,onclick:()=>$("stage").dataset.bg=n}));
  HEX.forEach((h,n)=>el($("colors"),"button",{className:"dot",style:"background:"+h,onclick:async()=>render(await api().change("c",n))}));
  el($("colors"),"input",{type:"color",onchange:async e=>{await api().change("u",e.target.value.slice(1));render(await api().change("c",8))}});
  LOOK.forEach(c=>control(c,false));PLACE.forEach(c=>control(c,true));
- $("more").onclick=()=>{shown+=12;library()};
+ $("more").onclick=()=>{shown+=20;library()};
  $("theme").onclick=async()=>render(await api().option("theme",S.theme=="dark"?"light":"dark"));
  $("show").onchange=async()=>render(await api().option("show",$("show").checked));
  $("apply").onclick=async()=>{const r=await api().apply_code($("code").value);r?render(r):toast("This code is not valid.")};
