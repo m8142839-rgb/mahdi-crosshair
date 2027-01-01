@@ -13,7 +13,7 @@ try:
 except Exception:
     pass
 
-VERSION = 12
+VERSION = 13
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -173,6 +173,7 @@ SAVE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair.json")
 S = {"data": read_code(MY_CODE), "show": True, "opacity": 100, "x": 0, "y": 0,
      "theme": "dark", "fav": [], "image": None, "rev": 1, "quit": False}
 window = None
+LINKS = {"Discord": "", "Instagram": ""}  # put your links between the quotes
 
 
 def code_text():
@@ -252,6 +253,12 @@ class Api:
     def image(self, url):
         S["image"] = url.split(",", 1)[1]
         return self._done()
+
+    def social(self, name):
+        if not LINKS.get(name):
+            return f"No {name} link added yet."
+        os.startfile(LINKS[name])
+        return ""
 
     def check(self):
         try:
@@ -343,10 +350,15 @@ body.light{--bg:#fff;--panel:#f5f5f5;--item:#fff;--text:#111;--muted:#666;--line
 body{height:100vh;display:flex;flex-direction:column;overflow:hidden;font:13px "Segoe UI",sans-serif;color:var(--text);background:var(--bg)}
 header{display:flex;align-items:center;gap:8px;padding:0 14px;height:48px;background:var(--panel);border-bottom:2px solid var(--a)}
 h1{font-size:15px;margin-right:auto}h1 b{color:var(--a)}
-main{flex:1;min-height:0;display:grid;grid-template-columns:360px 1fr 300px}
+main{flex:1;min-height:0;display:grid;}
 section{padding:14px;overflow:auto;display:flex;flex-direction:column;gap:9px;background:var(--panel)}
 section:nth-child(2){background:var(--bg);border-inline:1px solid var(--line)}
-#show{order:-1}label:has(#show){justify-content:flex-start;color:var(--text)}label:has(#show) span{flex:none}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--a);border-radius:3px}
+#ver{font-size:11px;font-weight:400;color:var(--muted)}
+main{grid-template-columns:360px 1fr}main.edit{grid-template-columns:360px 1fr 300px}
+#panel{display:none}main.edit #panel{display:flex}
+input[type=radio]{accent-color:var(--a);width:16px;height:16px;margin:0}
 button,input[type=text]{font:inherit;color:var(--text);background:var(--item);border:1px solid var(--line);border-radius:3px;padding:7px 11px}
 button{cursor:pointer}button:hover{border-color:var(--a)}
 button.on,.main{background:var(--a);border-color:var(--a);color:#000;font-weight:600}
@@ -364,15 +376,16 @@ input[type=range]{width:130px;accent-color:var(--a)}input[type=checkbox]{width:1
 .dot{width:22px;height:22px;padding:0}
 #toast{position:fixed;bottom:20px;left:50%;translate:-50%;background:var(--a);color:#000;padding:9px 16px;border-radius:3px}
 </style>
-<header><h1>Mahdi <b>Crosshair</b></h1><span id="ver"></span><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
+<header><h1>Mahdi <b>Crosshair</b> <span id="ver"></span></h1><button id="edit">Customize</button><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
 <main>
-<section><label><span>Visible (F6)</span><input type="checkbox" id="show"></label>
+<section><div class="row"><b style="margin-right:auto">Visible (F6)</b><label><input type="radio" name="vis" id="on">On</label><label><input type="radio" name="vis" id="off">Off</label></div>
 <div id="stage"><div id="view"></div></div>
 <div class="row" id="scenes"></div>
 <div class="row"><input type="text" id="code" placeholder="Valorant code" style="flex:1"><button id="apply">Apply</button><button id="copy">Copy</button></div>
-<div class="row"><button id="fav" class="main">Save</button><button id="import">Import PNG</button><input type="file" id="png" accept=".png,.gif" hidden><span style="color:var(--muted)">F7 next &middot; F8 minimize</span></div></section>
+<div class="row"><button id="fav" class="main">Save</button><button id="import">Import PNG</button><input type="file" id="png" accept=".png,.gif" hidden><span style="color:var(--muted)">F7 next &middot; F8 minimize</span></div>
+<div class="row" style="margin-top:auto"><button id="dc">Discord</button><button id="ig">Instagram</button></div></section>
 <section><h3>Library</h3><div class="row" id="filters"></div><div id="grid"></div><button id="more">Show more</button></section>
-<section><h3>Color</h3><div class="row" id="colors"></div><div id="controls" style="display:contents"></div><button id="reset">Reset crosshair</button></section>
+<section id="panel"><h3>Color</h3><div class="row" id="colors"></div><div id="controls" style="display:contents"></div><button id="reset">Reset crosshair</button></section>
 </main><div id="toast" hidden></div>
 <script>
 const $=id=>document.getElementById(id),api=()=>window.pywebview.api;
@@ -398,7 +411,7 @@ function library(){const list=filter=="Saved"?S.fav:P.filter(t=>!FILTERS[filter]
  [...$("filters").children].forEach(b=>b.className=b.textContent==filter?"on":"")}
 function render(state){S=state;document.body.className=S.theme;
  $("view").innerHTML=S.image?`<img src="data:image/png;base64,${S.image}" style="max-width:280px">`:svg(S.prims,30);
- $("show").checked=S.show;$("fav").textContent=S.saved?"Saved":"Save";updaters.forEach(u=>u());library()}
+ $("on").checked=S.show;$("off").checked=!S.show;$("fav").textContent=S.saved?"Saved":"Save";updaters.forEach(u=>u());library()}
 async function sync(){render(await api().state())}
 addEventListener("pywebviewready",async()=>{const start=await api().init();P=start.presets;S=start.state;$("ver").textContent="v"+start.version;
  Object.keys(FILTERS).forEach(n=>el($("filters"),"button",{textContent:n,onclick:()=>{filter=n;shown=20;library()}}));
@@ -408,7 +421,9 @@ addEventListener("pywebviewready",async()=>{const start=await api().init();P=sta
  LOOK.forEach(c=>control(c,false));PLACE.forEach(c=>control(c,true));
  $("more").onclick=()=>{shown+=20;library()};
  $("theme").onclick=async()=>render(await api().option("theme",S.theme=="dark"?"light":"dark"));
- $("show").onchange=async()=>render(await api().option("show",$("show").checked));
+ ["on","off"].forEach(i=>$(i).onchange=async()=>render(await api().option("show",i=="on")));
+ $("edit").onclick=()=>$("edit").classList.toggle("on",document.querySelector("main").classList.toggle("edit"));
+ [["dc","Discord"],["ig","Instagram"]].forEach(([i,n])=>$(i).onclick=async()=>{const m=await api().social(n);if(m)toast(m)});
  $("apply").onclick=async()=>{const r=await api().apply_code($("code").value);r?render(r):toast("This code is not valid.")};
  $("copy").onclick=()=>{$("code").value=S.code;$("code").select();document.execCommand("copy");toast("Code copied")};
  $("fav").onclick=async()=>render(await api().favorite());
