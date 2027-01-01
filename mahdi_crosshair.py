@@ -13,7 +13,7 @@ try:
 except Exception:
     pass
 
-VERSION = 15
+VERSION = 16
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
