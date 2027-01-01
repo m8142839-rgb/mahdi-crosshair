@@ -1,3 +1,4 @@
+import base64
 import ctypes
 import gc
 import json
@@ -13,9 +14,10 @@ try:
 except Exception:
     pass
 
-VERSION = 14
+VERSION = 12
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
+LOGO_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_logo.png")
 
 
 def version_of(code):
@@ -144,7 +146,6 @@ def draw_cross(cv, cx, cy, data):
         rect(cx - z // 2, cy - z // 2, cx - z // 2 + z, cy - z // 2 + z)
 
 
-
 class Recorder(list):
     """Records what draw_cross draws, so the HTML menu shows the same shapes."""
 
@@ -205,6 +206,32 @@ def save():
         pass
 
 
+def load_logo_data_uri():
+    """Loads the CT crosshair logo from local files next to the script/exe or APPDATA."""
+    candidates = [
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "Gemini_Generated_Image.jpeg"),
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.png"),
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.jpg"),
+        LOGO_FILE,
+    ]
+    for path in candidates:
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+            if not raw:
+                continue
+            mime = "image/jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "image/png"
+            try:
+                with open(LOGO_FILE, "wb") as out:
+                    out.write(raw)
+            except OSError:
+                pass
+            return f"data:{mime};base64," + base64.b64encode(raw).decode("ascii")
+        except OSError:
+            continue
+    return ""
+
+
 class Api:
     """Functions that the HTML menu can call."""
 
@@ -218,7 +245,12 @@ class Api:
         return self.state()
 
     def init(self):
-        return {"presets": [tile(c) for c in PRESETS], "version": VERSION, "state": self.state()}
+        return {
+            "presets": [tile(c) for c in PRESETS],
+            "version": VERSION,
+            "logo": load_logo_data_uri(),
+            "state": self.state(),
+        }
 
     def pick(self, code):
         use(code)
@@ -349,7 +381,8 @@ body.light{--bg:#fff;--panel:#f5f5f5;--item:#fff;--text:#111;--muted:#666;--line
 *{box-sizing:border-box;margin:0}
 body{height:100vh;display:flex;flex-direction:column;overflow:hidden;font:13px "Segoe UI",sans-serif;color:var(--text);background:var(--bg)}
 header{display:flex;align-items:center;gap:8px;padding:0 14px;height:48px;background:var(--panel);border-bottom:2px solid var(--a)}
-h1{font-size:15px;margin-right:auto}h1 b{color:var(--a)}
+.brand-logo{width:30px;height:30px;border-radius:6px;object-fit:cover;border:1px solid var(--a);background:#000;flex:none}
+h1{font-size:15px;margin-right:auto;display:flex;align-items:center;gap:8px}h1 b{color:var(--a)}
 main{flex:1;min-height:0;display:grid;}
 section{padding:14px;overflow:auto;display:flex;flex-direction:column;gap:9px;background:var(--panel)}
 section:nth-child(2){background:var(--bg);border-inline:1px solid var(--line)}
@@ -378,8 +411,32 @@ input[type=range]{width:130px;accent-color:var(--a)}input[type=checkbox]{width:1
 #power{position:relative;width:70px;height:30px;padding:0 11px 0 0;border:0;border-radius:15px;background:#555;color:#fff;font-size:11px;font-weight:700;text-align:right}
 #power::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff}
 #power.on{background:#6cb33f;color:#fff;padding:0 0 0 13px;text-align:left}#power.on::after{left:43px}
+
+/* Open animation splash */
+#splash{position:fixed;inset:0;z-index:999;display:grid;place-items:center;background:#070707;transition:opacity .45s ease,visibility .45s ease}
+#splash.hide{opacity:0;visibility:hidden;pointer-events:none}
+.splash-inner{display:flex;flex-direction:column;align-items:center;gap:14px;animation:splashPop .75s cubic-bezier(.22,1,.36,1) both}
+.splash-ring{position:relative;width:138px;height:138px;display:grid;place-items:center}
+.splash-ring::before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid transparent;border-top-color:var(--a);border-right-color:rgba(255,122,0,.35);animation:spinRing 1.15s linear infinite}
+.splash-logo{width:116px;height:116px;border-radius:18px;object-fit:cover;box-shadow:0 0 36px rgba(255,122,0,.45)}
+.splash-title{font-size:20px;font-weight:700;letter-spacing:.6px;color:#fff}
+.splash-title b{color:var(--a)}
+.splash-bar{width:180px;height:3px;border-radius:99px;background:#222;overflow:hidden}
+.splash-bar i{display:block;height:100%;width:0;background:var(--a);animation:loadBar 1.15s ease forwards}
+@keyframes splashPop{0%{opacity:0;transform:scale(.82) translateY(10px)}100%{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes spinRing{to{transform:rotate(360deg)}}
+@keyframes loadBar{0%{width:0}70%{width:85%}100%{width:100%}}
 </style>
-<header><h1>Mahdi <b>Crosshair</b> <span id="ver"></span></h1><button id="edit">Customize</button><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
+<div id="splash">
+  <div class="splash-inner">
+    <div class="splash-ring">
+      <img id="splash-logo" class="splash-logo" alt="Mahdi Crosshair logo">
+    </div>
+    <div class="splash-title">Mahdi <b>Crosshair</b> <span id="splash-ver" style="font-size:12px;color:#8a8a8a"></span></div>
+    <div class="splash-bar"><i></i></div>
+  </div>
+</div>
+<header><h1><img id="hdr-logo" class="brand-logo" alt="Logo">Mahdi <b>Crosshair</b> <span id="ver"></span></h1><button id="edit">Customize</button><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
 <main>
 <section><div class="row"><b style="margin-right:auto">Crosshair (F6)</b><button id="power"></button></div>
 <div id="stage"><div id="view"></div></div>
@@ -419,7 +476,15 @@ function render(state){S=state;document.body.className=S.theme;
  $("view").innerHTML=S.image?`<img src="data:image/png;base64,${S.image}" style="max-width:280px">`:svg(S.prims,30);
  $("power").className=S.show?"on":"";$("power").textContent=S.show?"ON":"OFF";$("fav").textContent=S.saved?"Saved":"Save";updaters.forEach(u=>u());library()}
 async function sync(){render(await api().state())}
-addEventListener("pywebviewready",async()=>{const start=await api().init();P=start.presets;S=start.state;$("ver").textContent="v"+start.version;
+function applyLogo(src){
+ if(!src)return;
+ $("hdr-logo").src=src;$("splash-logo").src=src;
+}
+function hideSplash(){
+ setTimeout(()=>$("splash").classList.add("hide"),1150);
+}
+addEventListener("pywebviewready",async()=>{const start=await api().init();P=start.presets;S=start.state;$("ver").textContent="v"+start.version;$("splash-ver").textContent="v"+start.version;
+ applyLogo(start.logo);
  Object.keys(FILTERS).forEach(n=>el($("filters"),"button",{textContent:n,onclick:()=>{filter=n;shown=0;library()}}));
  ["Night","Sand","Grass","Sky"].forEach(n=>el($("scenes"),"button",{textContent:n,onclick:()=>$("stage").dataset.bg=n}));
  HEX.forEach((h,n)=>el($("colors"),"button",{className:"dot",style:"background:"+h,onclick:async()=>render(await api().change("c",n))}));
@@ -427,7 +492,7 @@ addEventListener("pywebviewready",async()=>{const start=await api().init();P=sta
  LOOK.forEach(c=>control(c,false));PLACE.forEach(c=>control(c,true));
  $("more").onclick=()=>{shown=Math.max(shown,fill())+20;library()};
  $("theme").onclick=async()=>render(await api().option("theme",S.theme=="dark"?"light":"dark"));
- $("power").onclick=async()=>render(await api().option("show",!S.show));
+ $("power").onclick=async()=>render(await api().option("show",!S["show"]));
  $("edit").onclick=()=>{$("edit").classList.toggle("on",document.querySelector("main").classList.toggle("edit"));library()};
  addEventListener("resize",library);
  [["dc","Discord"],["ig","Instagram"]].forEach(([i,n])=>$(i).onclick=async()=>{const m=await api().social(n);if(m)toast(m)});
@@ -438,7 +503,7 @@ addEventListener("pywebviewready",async()=>{const start=await api().init();P=sta
  $("import").onclick=()=>$("png").click();
  $("png").onchange=()=>{const f=new FileReader();f.onload=async()=>render(await api().image(f.result));f.readAsDataURL($("png").files[0])};
  $("update").onclick=async()=>{const r=await api().check();if(!r.new)toast(r.msg);else if(confirm(`Version ${r.new} is available. Install it?`))toast(await api().install())};
- render(S)});
+ render(S);hideSplash()});
 </script>"""
 
 load()
