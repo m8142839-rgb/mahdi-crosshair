@@ -8,7 +8,7 @@ from tkinter import colorchooser, filedialog, messagebox
 
 import customtkinter as ctk
 
-VERSION = 7
+VERSION = 8
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -142,8 +142,9 @@ def draw_cross(cv, cx, cy, data):
 ctk.set_appearance_mode("dark")
 root = ctk.CTk(fg_color=BG)
 root.title("Mahdi Crosshair")
-root.geometry("1120x720")
-root.resizable(False, False)
+root.geometry("1280x800")
+root.minsize(1080, 680)
+root.resizable(True, True)
 
 current, cfg, updaters, cards = {}, {"opacity": 100, "x": 0, "y": 0, "theme": "dark", "fav": []}, [], {}
 image, selected, marked = None, None, None
@@ -232,82 +233,161 @@ def place():
     overlay.geometry(f"{SIZE}x{SIZE}+{px}+{py}")
 
 
-# top header bar (v7: cyan/violet accent + clean status)
-top_bar = ctk.CTkFrame(root, height=64, fg_color=SIDE, corner_radius=0)
-top_bar.pack(side="top", fill="x")
-top_bar.pack_propagate(False)
-main = ctk.CTkFrame(root, fg_color=BG)
-main.pack(fill="both", expand=True, padx=18, pady=14)
-label(top_bar, "MAHDI", 20, True).pack(side="left", padx=(18, 5))
-label(top_bar, "CROSSHAIR", 20, True, ACCENT).pack(side="left", padx=(0, 20))
-pages, nav = {}, {}
+# AimForge-inspired desktop layout: sidebar, community tabs and reticle gallery
+BG, SIDE, CARD = "#0d0f18", "#111522", "#1a2030"
+FG, MUTED = "#eef0f5", "#8993a8"
+ACCENT, ACCENT_HOVER, TILE = "#00d9f5", "#8b5cf6", "#171d2d"
 
+root.configure(fg_color=BG)
+root.title("Mahdi Crosshair")
+root.geometry("1280x800")
+root.minsize(1080, 680)
+root.resizable(True, True)
+
+shell = ctk.CTkFrame(root, fg_color=BG, corner_radius=0)
+shell.pack(fill="both", expand=True)
+
+sidebar = ctk.CTkFrame(shell, width=196, fg_color=SIDE, corner_radius=0)
+sidebar.pack(side="left", fill="y")
+sidebar.pack_propagate(False)
+
+workspace = ctk.CTkFrame(shell, fg_color=BG, corner_radius=0)
+workspace.pack(side="left", fill="both", expand=True)
+
+brand = ctk.CTkFrame(sidebar, fg_color=SIDE, height=76, corner_radius=0)
+brand.pack(fill="x")
+brand.pack_propagate(False)
+label(brand, "✣  MAHDI", 20, True).pack(anchor="w", padx=19, pady=(17, 0))
+label(brand, "       CROSSHAIR", 10, True, ACCENT).pack(anchor="w", padx=19)
+
+pages, nav = {}, {}
+page_names = ("Studio", "Editor", "Import", "Settings", "Help")
+nav_labels = {
+    "Studio": ("◎", "Reticles", "ESSENTIALS"),
+    "Editor": ("✎", "Editor", "CUSTOMIZATION"),
+    "Import": ("⇧", "Import", ""),
+    "Settings": ("⚙", "Preferences", "SUPPORT"),
+    "Help": ("?", "Help", ""),
+}
+
+for name in page_names:
+    pages[name] = ctk.CTkFrame(workspace, fg_color=BG, corner_radius=0)
 
 def open_page(name):
     for key in pages:
         pages[key].pack_forget()
-        nav[key].configure(fg_color=ACCENT if key == name else "transparent",
-                           text_color="#05121a" if key == name else FG)
-    pages[name].pack(fill="both", expand=True)
+        if key in nav:
+            nav[key].configure(
+                fg_color="#202a3b" if key == name else "transparent",
+                text_color=ACCENT if key == name else FG
+            )
+    pages[name].pack(fill="both", expand=True, padx=22, pady=(18, 16))
 
+def add_nav(name):
+    glyph, caption, section = nav_labels[name]
+    if section:
+        label(sidebar, section, 10, True, MUTED).pack(anchor="w", padx=19, pady=(18, 6))
+    nav[name] = ctk.CTkButton(
+        sidebar, text=f"{glyph}   {caption}", anchor="w",
+        command=lambda n=name: open_page(n), height=38, corner_radius=9,
+        fg_color="transparent", hover_color="#202a3b",
+        text_color=FG, font=font(13, name == "Studio"), border_spacing=10
+    )
+    nav[name].pack(fill="x", padx=9, pady=2)
+
+for n in page_names:
+    add_nav(n)
+
+label(sidebar, "AIMFORGE COMMUNITY", 9, True, MUTED).pack(side="bottom", anchor="w", padx=17, pady=16)
+
+# Main top bar
+header = ctk.CTkFrame(workspace, height=58, fg_color=SIDE, corner_radius=0)
+header.pack(side="top", fill="x")
+header.pack_propagate(False)
+label(header, "RETICLE LIBRARY", 14, True).pack(side="left", padx=22)
+label(header, f"v{VERSION}", 10, True, ACCENT).pack(side="right", padx=(0, 15))
 
 def check_update():
     title = "Mahdi Crosshair"
     try:
-        req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": "MahdiCrosshair/7"})
+        req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": f"MahdiCrosshair/{VERSION}"})
         with urllib.request.urlopen(req, timeout=8) as answer:
-            code = answer.read().decode("utf-8")
-        compile(code, "update", "exec")
+            remote_code = answer.read().decode("utf-8")
+        compile(remote_code, "update", "exec")
     except (OSError, SyntaxError, ValueError):
         messagebox.showerror(title, "Cannot check. Look at your internet and the GitHub link.")
         return
-    new = version_of(code)
+    new = version_of(remote_code)
     if new <= VERSION:
         messagebox.showinfo(title, f"You have the latest version (v{VERSION}).")
     elif messagebox.askyesno(title, f"Version {new} is available. Install it?"):
         with open(UPDATE_FILE, "w", encoding="utf-8", newline="") as f:
-            f.write(code)
+            f.write(remote_code)
         messagebox.showinfo(title, "Installed. Close the app and open it again.")
 
+button(header, "Check for update", check_update, width=138, height=32).pack(side="right", padx=18)
 
-button(top_bar, "Check for update", check_update, width=138).pack(side="right", padx=14)
-label(top_bar, f"v{VERSION}", 11, True, ACCENT).pack(side="right")
-for name in ("Studio", "Import", "Settings", "Help"):
-    pages[name] = ctk.CTkFrame(main, fg_color=BG)
-    if name != "Studio":
-        label(pages[name], name, 22, True).pack(anchor="w", pady=(0, 14))
-    nav[name] = button(top_bar, name, lambda n=name: open_page(n), width=92,
-                       fg_color="transparent")
-    nav[name].pack(side="left", padx=2)
+# Reticles / Community gallery
+gallery = pages["Studio"]
+tabs = ctk.CTkFrame(gallery, fg_color=BG)
+tabs.pack(fill="x", pady=(0, 10))
+tab_state = tk.StringVar(value="Community")
+for tab in ("Search", "Featured", "Favorites", "Community", "Workshop"):
+    ctk.CTkButton(
+        tabs, text=("◎  " if tab == "Community" else "") + tab,
+        width=104 if tab != "Community" else 126, height=38,
+        corner_radius=8, fg_color="#202a3b" if tab == "Community" else "transparent",
+        hover_color="#202a3b", text_color=ACCENT if tab == "Community" else FG,
+        font=font(13, tab == "Community"),
+        command=lambda t=tab: (tab_state.set(t), show_filter("Saved" if t == "Favorites" else "All"))
+    ).pack(side="left", padx=(0, 5))
 
-# bottom strip: filters, search, and crosshairs
-bottom = ctk.CTkFrame(pages["Studio"], fg_color=BG)
-bottom.pack(side="bottom", fill="x", pady=(10, 0))
-bar = ctk.CTkFrame(bottom, fg_color=BG)
-bar.pack(fill="x")
-COLOR_FILTERS = {"White": "0", "Green": "1", "Cyan": "5", "Red": "7"}
+tools_row = ctk.CTkFrame(gallery, fg_color=BG)
+tools_row.pack(fill="x", pady=(0, 7))
+COLOR_FILTERS = {"Green": "1", "Cyan": "5", "Red": "7", "White": "0"}
 items = list(PRESETS)
 active_filter = "All"
 
-
 def pick(code):
     use(read_code(code), PRESETS.index(code) if code in PRESETS else None)
+    open_page("Editor")
 
+def toggle_code_fav(code):
+    if code in cfg["fav"]:
+        cfg["fav"].remove(code)
+    else:
+        cfg["fav"].append(code)
+    show_filter()
 
 def add_cards():
-    for i in range(len(cards), min(len(cards) + 12, len(items))):
+    start_index = len(cards)
+    for i in range(start_index, min(start_index + 24, len(items))):
         code = items[i]
-        card = ctk.CTkFrame(grid, fg_color=TILE, corner_radius=12, border_width=2,
-                            border_color=ACCENT if code == marked else TILE)
-        card.grid(row=0, column=i, padx=4)
-        cv = tk.Canvas(card, width=76, height=66, bg=TILE, highlightthickness=0, cursor="hand2")
-        cv.pack(padx=7, pady=7)
-        draw_cross(cv, 38, 33, read_code(code))
+        r, col_index = divmod(i, 6)
+        card = ctk.CTkFrame(
+            grid, fg_color=TILE, corner_radius=12, border_width=1,
+            border_color=ACCENT if code == marked else "#293247",
+            width=150, height=132
+        )
+        card.grid(row=r, column=col_index, padx=7, pady=7, sticky="nsew")
+        card.grid_propagate(False)
+        cv = tk.Canvas(card, width=112, height=88, bg=TILE, highlightthickness=0, cursor="hand2")
+        cv.pack(pady=(14, 2))
+        draw_cross(cv, 56, 44, read_code(code))
         cv.bind("<Button-1>", lambda e, c=code: pick(c))
+        card.bind("<Button-1>", lambda e, c=code: pick(c))
+        bookmark = ctk.CTkButton(
+            card, text="★" if code in cfg["fav"] else "☆", width=25, height=24,
+            corner_radius=6, fg_color="transparent", hover_color="#30394e",
+            text_color=ACCENT if code in cfg["fav"] else MUTED,
+            command=lambda c=code: toggle_code_fav(c)
+        )
+        bookmark.place(relx=1.0, x=-7, y=6, anchor="ne")
         cards[code] = card
-    more.configure(text=f"Show more ({len(cards)} / {len(items)})",
-                   state="normal" if len(cards) < len(items) else "disabled")
-
+    more.configure(
+        text=f"Load more  ·  {len(cards)} / {len(items)}",
+        state="normal" if len(cards) < len(items) else "disabled"
+    )
 
 def show_filter(name=None):
     global active_filter
@@ -319,35 +399,51 @@ def show_filter(name=None):
     cards.clear()
     base = cfg["fav"] if active_filter == "Saved" else [
         c for c in PRESETS
-        if active_filter == "All" or read_code(c).get("c", "0") == COLOR_FILTERS[active_filter]
+        if active_filter == "All" or read_code(c).get("c", "0") == COLOR_FILTERS.get(active_filter)
     ]
     items[:] = [c for c in base if not query or query in c.lower()]
     if not items:
         label(grid, "No matching crosshairs.", color=MUTED).grid(padx=12, pady=28)
     add_cards()
 
-
-chips = ctk.CTkSegmentedButton(bar, values=["All", "Saved", *COLOR_FILTERS],
-                               command=show_filter, selected_color=ACCENT,
-                               selected_hover_color=ACCENT_HOVER, font=font(13, True), height=34)
+filter_values = ["All", "Saved", *COLOR_FILTERS.keys()]
+chips = ctk.CTkSegmentedButton(
+    tools_row, values=filter_values, command=show_filter,
+    selected_color=ACCENT, selected_hover_color=ACCENT_HOVER,
+    unselected_color="#202638", unselected_hover_color="#30394e",
+    text_color=FG, font=font(12, True), height=34
+)
 chips.pack(side="left")
 chips.set("All")
+
 search_var = tk.StringVar()
-search_entry = ctk.CTkEntry(bar, textvariable=search_var, placeholder_text="Filter code...",
-                            width=150, height=34, corner_radius=8, fg_color=CARD)
-search_entry.pack(side="left", padx=(10, 0))
+search_entry = ctk.CTkEntry(
+    tools_row, textvariable=search_var, placeholder_text="⌕  Search reticle code...",
+    width=230, height=35, corner_radius=9, fg_color=CARD,
+    border_color="#30394e"
+)
+search_entry.pack(side="left", padx=12)
 search_var.trace_add("write", lambda *_: show_filter())
-more = button(bar, "Show more", add_cards, width=175)
+more = button(tools_row, "Load more", add_cards, width=125, height=34)
 more.pack(side="right")
-strip = ctk.CTkScrollableFrame(bottom, orientation="horizontal", height=88, fg_color=SIDE)
-strip.pack(fill="x", pady=(8, 0))
-grid = ctk.CTkFrame(strip, fg_color=SIDE)
-grid.pack(side="left")
+
+label(gallery, "Community designs", 18, True).pack(anchor="w", pady=(5, 1))
+label(gallery, "Choose a reticle preset, save your favorites, or open the editor to customize it.",
+      11, False, MUTED).pack(anchor="w", pady=(0, 8))
+
+grid_wrap = ctk.CTkScrollableFrame(
+    gallery, fg_color=SIDE, corner_radius=13,
+    scrollbar_button_color="#30394e", scrollbar_button_hover_color=ACCENT
+)
+grid_wrap.pack(fill="both", expand=True)
+grid = ctk.CTkFrame(grid_wrap, fg_color=SIDE)
+grid.pack(fill="both", expand=True, padx=5, pady=5)
+for column in range(6):
+    grid.grid_columnconfigure(column, weight=1, uniform="reticles")
 add_cards()
 
-# preview on the left, editing controls beside it
-studio = ctk.CTkFrame(pages["Studio"], fg_color=BG)
-studio.pack(fill="both", expand=True)
+# Editor page retains live preview and all original customization controls
+studio = pages["Editor"]
 stage = ctk.CTkFrame(studio, fg_color=SIDE, corner_radius=16, border_width=1, border_color=CARD)
 stage.pack(side="left", fill="y")
 preview = tk.Canvas(stage, width=360, height=220, bg="#252c45", highlightthickness=0)
@@ -357,13 +453,11 @@ status.pack()
 ctk.CTkSwitch(stage, text="Visible (F6)", variable=show, onvalue=True, offvalue=False,
               progress_color=ACCENT, font=font(13), command=refresh).pack(pady=6)
 
-
 def row(parent, text):
     r = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=10)
     r.pack(fill="x", pady=3, padx=(0, 6))
     label(r, text).pack(side="left", padx=14, pady=9)
     return r
-
 
 def slider(parent, text, lo, hi, read, write):
     r = row(parent, text)
@@ -373,12 +467,10 @@ def slider(parent, text, lo, hi, read, write):
                         progress_color=ACCENT, button_color=FG, button_hover_color=ACCENT_HOVER,
                         command=lambda v: write(int(round(v))))
     bar.pack(side="right")
-
     def update():
         bar.set(read())
         number.configure(text=str(read()))
     updaters.append(update)
-
 
 def switch(parent, text, key, default):
     r = row(parent, text)
@@ -387,22 +479,18 @@ def switch(parent, text, key, default):
     sw.pack(side="right", padx=10)
     updaters.append(lambda: sw.select() if get(key, default) else sw.deselect())
 
-
 def pick_color():
     new = colorchooser.askcolor()[1]
     if new:
         current["u"] = new[1:].upper()
         change("c", 8)
 
-
 def code_text():
     return ";".join(["0", "P"] + [x for k, v in current.items() if k != "P" for x in (k, v)])
-
 
 def copy_code():
     root.clipboard_clear()
     root.clipboard_append(code_text())
-
 
 def toggle_fav():
     if image:
@@ -413,9 +501,7 @@ def toggle_fav():
     else:
         cfg["fav"].append(code)
     refresh()
-    if chips.get() == "Saved":
-        show_filter("Saved")
-
+    show_filter("Saved" if active_filter == "Saved" else active_filter)
 
 fav_button = button(stage, "☆ Save crosshair", toggle_fav)
 fav_button.pack(fill="x", padx=14, pady=3)
@@ -432,10 +518,8 @@ for n in range(7, -1, -1):
                   hover_color=COLORS[n], border_width=1, border_color=MUTED,
                   command=lambda n=n: change("c", n)).pack(side="right", padx=2)
 
-
 def stat(key, default):
     return (lambda: get(key, default)), (lambda v: change(key, v))
-
 
 switch(design, "Outlines", "h", 1)
 slider(design, "Outline thickness", 1, 6, *stat("t", 1))
@@ -458,7 +542,7 @@ def apply_code():
     data = read_code(entry.get())
     if data:
         use(data)
-        open_page("Studio")
+        open_page("Editor")
     else:
         messagebox.showerror("Mahdi Crosshair", "This code is not valid.")
 
@@ -476,7 +560,7 @@ def import_image():
     big = max(img.width(), img.height())
     image, selected = (img.subsample(big // SIZE + 1) if big > SIZE else img), None
     refresh()
-    open_page("Studio")
+    open_page("Editor")
 
 
 button(pages["Import"], "Apply code", apply_code, fg_color=ACCENT).pack(fill="x", pady=6)
