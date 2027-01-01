@@ -1,14 +1,19 @@
 import ctypes
+import gc
 import json
 import os
 import re
-import urllib.request
+import threading
 import tkinter as tk
-from tkinter import colorchooser, filedialog, messagebox
+import urllib.request
 
-import customtkinter as ctk
+user32 = ctypes.windll.user32
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except Exception:
+    pass
 
-VERSION = 8
+VERSION = 11
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -28,18 +33,18 @@ if version_of(new_code) > VERSION:
     try:
         exec(compile(new_code, UPDATE_FILE, "exec"), {"__name__": "__main__"})
     except Exception:
-        try:
-            os.remove(UPDATE_FILE)  # broken update: go back next time
-        except OSError:
-            pass
+        os.remove(UPDATE_FILE)  # broken update: go back next time
         raise
     raise SystemExit
 
-user32 = ctypes.windll.user32
-# colors are (light mode, dark mode)
-BG, SIDE, CARD = ("#f3f4f7", "#0d0f18"), ("#e4e7ee", "#131726"), ("#ffffff", "#1d2338")
-FG, MUTED = ("#151821", "#eef0f5"), ("#5d6475", "#8b93a7")
-ACCENT, ACCENT_HOVER, TILE = "#00e5ff", "#8b6cff", "#161b2c"  # crosshair tiles stay dark
+try:
+    import webview
+except ImportError:
+    user32.MessageBoxW(0, "Version 10 needs a new build. Run build_exe.bat once.", "Mahdi Crosshair", 0)
+    if os.path.exists(UPDATE_FILE):
+        os.remove(UPDATE_FILE)
+    raise SystemExit
+
 TRANSPARENT = "#010101"
 SIZE = 300
 C = SIZE // 2
@@ -52,6 +57,7 @@ PRESETS = [MY_CODE] + ["0;P;" + p + ";1b;0" for p in (
     "c;0;0t;4;0l;7;0o;2", "c;0;0l;8;0o;3;0t;1", "c;7;0l;4;0o;0", "c;0;0l;4;0o;0",
     "c;4;d;1;z;4;0b;0", "c;7;d;1;z;6;0b;0", "c;1;0l;3;0o;2;d;1", "c;5;0l;2;0o;2;0t;4",
     "c;0;h;0;d;1;0l;5;0o;5", "c;2;0l;10;0o;5", "c;5;d;1;0l;4;0o;3")]
+
 
 # more crosshairs: 11 shapes in 8 colors, up to 100 in total
 PRESETS += [f"0;P;c;{c};h;{c % 2};0l;{l};0o;{o};0t;{t};d;{d};z;{3 if l else 4};1b;0"
@@ -68,7 +74,7 @@ del PRESETS[100:]
 
 
 def read_code(code):
-    parts = [p.strip() for p in code.strip().split(";")]
+    parts = code.strip().split(";")
     data, section, i = {}, "", 1  # parts[0] is the version
     while i < len(parts):
         if parts[i] in ("P", "A", "S"):
@@ -86,7 +92,7 @@ def draw_cross(cv, cx, cy, data):
     def num(key, default):
         try:
             return int(float(data.get(key, default)))
-        except (ValueError, TypeError):
+        except ValueError:
             return default
 
     def rect(x1, y1, x2, y2):
@@ -98,8 +104,7 @@ def draw_cross(cv, cx, cy, data):
         cv.create_rectangle(x1, y1, x2, y2, fill=col, width=0)
 
     index = num("c", 0)
-    raw_hex = re.sub(r"[^0-9A-Fa-f]", "", data.get("u", "FFFFFF"))[:6].ljust(6, "F")
-    col = COLORS[index] if 0 <= index < len(COLORS) else "#" + raw_hex
+    col = COLORS[index] if 0 <= index < len(COLORS) else "#" + data.get("u", "FFFFFF")[:6]
     border = num("t", 1) if num("h", 1) else 0
     shape = data.get("sh")
     r, w = num("0l", 9), max(1, num("0t", 2))
@@ -139,529 +144,286 @@ def draw_cross(cv, cx, cy, data):
         rect(cx - z // 2, cy - z // 2, cx - z // 2 + z, cy - z // 2 + z)
 
 
-ctk.set_appearance_mode("dark")
-root = ctk.CTk(fg_color=BG)
-root.title("Mahdi Crosshair")
-root.geometry("1280x800")
-root.minsize(1080, 680)
-root.resizable(True, True)
 
-current, cfg, updaters, cards = {}, {"opacity": 100, "x": 0, "y": 0, "theme": "dark", "fav": []}, [], {}
-image, selected, marked = None, None, None
-show = tk.BooleanVar(value=True)
+class Recorder(list):
+    """Records what draw_cross draws, so the HTML menu shows the same shapes."""
+
+    def create_rectangle(self, x1, y1, x2, y2, fill, **kw):
+        self.append(["r", x1, y1, x2 - x1, y2 - y1, fill])
+
+    def create_polygon(self, *points, fill, **kw):
+        self.append(["p", " ".join(map(str, points)), fill])
+
+    def create_oval(self, x1, y1, x2, y2, outline, width, **kw):
+        self.append(["o", (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2, width, outline])
+
+
+def prims(data):
+    shapes = Recorder()
+    draw_cross(shapes, 0, 0, data)
+    return list(shapes)
+
+
+def tile(code):
+    data = read_code(code)
+    return {"code": code, "prims": prims(data), "color": data.get("c", "0")}
+
+
 SAVE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair.json")
+S = {"data": read_code(MY_CODE), "show": True, "opacity": 100, "x": 0, "y": 0,
+     "theme": "dark", "fav": [], "image": None, "rev": 1, "quit": False}
+window = None
 
-overlay = tk.Toplevel(root)
-overlay.overrideredirect(True)
-overlay.attributes("-topmost", True)
-overlay.attributes("-transparentcolor", TRANSPARENT)
-screen = tk.Canvas(overlay, width=SIZE, height=SIZE, bg=TRANSPARENT, highlightthickness=0)
-screen.pack()
-
-
-def font(size, bold=False):
-    return ctk.CTkFont("Segoe UI", size, "bold" if bold else "normal")
-
-
-def label(parent, text, size=13, bold=False, color=FG, **kw):
-    return ctk.CTkLabel(parent, text=text, font=font(size, bold), text_color=color, **kw)
-
-
-def button(parent, text, command, **kw):
-    kw.setdefault("fg_color", CARD)
-    kw.setdefault("text_color", "#05121a" if kw["fg_color"] == ACCENT else FG)
-    return ctk.CTkButton(parent, text=text, command=command, font=font(13, True), height=38,
-                         corner_radius=10, hover_color=ACCENT_HOVER, **kw)
-
-
-def refresh():
-    screen.delete("all")
-    preview.delete("all")
-    overlay.attributes("-alpha", cfg["opacity"] / 100 if show.get() else 0.0)
-    if image:
-        screen.create_image(C, C, image=image)
-        preview.create_image(180, 110, image=image)
-    else:
-        draw_cross(screen, C, C, current)
-        draw_cross(preview, 180, 110, current)
-        preview.scale("all", 180, 110, 5, 5)
-        preview.itemconfig("stroke", width=5 * max(1, get("0t", 2)))
-    status.configure(text="● ACTIVE" if show.get() else "○ HIDDEN",
-                     text_color="#3ddc84" if show.get() else MUTED)
-    fav_button.configure(text="★ Saved" if code_text() in cfg["fav"] else "☆ Save crosshair")
-    global marked
-    now = PRESETS[selected] if selected is not None else None
-    if marked != now:
-        for code in (marked, now):
-            if code in cards:
-                cards[code].configure(border_color=ACCENT if code == now else TILE)
-        marked = now
-
-
-def sync():
-    for update in updaters:
-        update()
-
-
-def use(data, index=None):
-    global image, selected
-    image, selected = None, index
-    current.clear()
-    current.update(data)
-    refresh()
-    sync()
-
-
-def change(key, value):
-    global image, selected
-    image, selected = None, None
-    current[key] = str(value)
-    refresh()
-    sync()
-
-
-def get(key, default):
-    try:
-        return int(float(current.get(key, default)))
-    except (ValueError, TypeError):
-        return default
-
-
-def place():
-    px = (overlay.winfo_screenwidth() - SIZE) // 2 + cfg["x"]
-    py = (overlay.winfo_screenheight() - SIZE) // 2 + cfg["y"]
-    overlay.geometry(f"{SIZE}x{SIZE}+{px}+{py}")
-
-
-# AimForge-inspired desktop layout: sidebar, community tabs and reticle gallery
-BG, SIDE, CARD = "#0d0f18", "#111522", "#1a2030"
-FG, MUTED = "#eef0f5", "#8993a8"
-ACCENT, ACCENT_HOVER, TILE = "#00d9f5", "#8b5cf6", "#171d2d"
-
-root.configure(fg_color=BG)
-root.title("Mahdi Crosshair")
-root.geometry("1280x800")
-root.minsize(1080, 680)
-root.resizable(True, True)
-
-shell = ctk.CTkFrame(root, fg_color=BG, corner_radius=0)
-shell.pack(fill="both", expand=True)
-
-sidebar = ctk.CTkFrame(shell, width=196, fg_color=SIDE, corner_radius=0)
-sidebar.pack(side="left", fill="y")
-sidebar.pack_propagate(False)
-
-workspace = ctk.CTkFrame(shell, fg_color=BG, corner_radius=0)
-workspace.pack(side="left", fill="both", expand=True)
-
-brand = ctk.CTkFrame(sidebar, fg_color=SIDE, height=76, corner_radius=0)
-brand.pack(fill="x")
-brand.pack_propagate(False)
-label(brand, "✣  MAHDI", 20, True).pack(anchor="w", padx=19, pady=(17, 0))
-label(brand, "       CROSSHAIR", 10, True, ACCENT).pack(anchor="w", padx=19)
-
-pages, nav = {}, {}
-page_names = ("Studio", "Editor", "Import", "Settings", "Help")
-nav_labels = {
-    "Studio": ("◎", "Reticles", "ESSENTIALS"),
-    "Editor": ("✎", "Editor", "CUSTOMIZATION"),
-    "Import": ("⇧", "Import", ""),
-    "Settings": ("⚙", "Preferences", "SUPPORT"),
-    "Help": ("?", "Help", ""),
-}
-
-for name in page_names:
-    pages[name] = ctk.CTkFrame(workspace, fg_color=BG, corner_radius=0)
-
-def open_page(name):
-    for key in pages:
-        pages[key].pack_forget()
-        if key in nav:
-            nav[key].configure(
-                fg_color="#202a3b" if key == name else "transparent",
-                text_color=ACCENT if key == name else FG
-            )
-    pages[name].pack(fill="both", expand=True, padx=22, pady=(18, 16))
-
-def add_nav(name):
-    glyph, caption, section = nav_labels[name]
-    if section:
-        label(sidebar, section, 10, True, MUTED).pack(anchor="w", padx=19, pady=(18, 6))
-    nav[name] = ctk.CTkButton(
-        sidebar, text=f"{glyph}   {caption}", anchor="w",
-        command=lambda n=name: open_page(n), height=38, corner_radius=9,
-        fg_color="transparent", hover_color="#202a3b",
-        text_color=FG, font=font(13, name == "Studio"), border_spacing=10
-    )
-    nav[name].pack(fill="x", padx=9, pady=2)
-
-for n in page_names:
-    add_nav(n)
-
-label(sidebar, "AIMFORGE COMMUNITY", 9, True, MUTED).pack(side="bottom", anchor="w", padx=17, pady=16)
-
-# Main top bar
-header = ctk.CTkFrame(workspace, height=58, fg_color=SIDE, corner_radius=0)
-header.pack(side="top", fill="x")
-header.pack_propagate(False)
-label(header, "RETICLE LIBRARY", 14, True).pack(side="left", padx=22)
-label(header, f"v{VERSION}", 10, True, ACCENT).pack(side="right", padx=(0, 15))
-
-def check_update():
-    title = "Mahdi Crosshair"
-    try:
-        req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": f"MahdiCrosshair/{VERSION}"})
-        with urllib.request.urlopen(req, timeout=8) as answer:
-            remote_code = answer.read().decode("utf-8")
-        compile(remote_code, "update", "exec")
-    except (OSError, SyntaxError, ValueError):
-        messagebox.showerror(title, "Cannot check. Look at your internet and the GitHub link.")
-        return
-    new = version_of(remote_code)
-    if new <= VERSION:
-        messagebox.showinfo(title, f"You have the latest version (v{VERSION}).")
-    elif messagebox.askyesno(title, f"Version {new} is available. Install it?"):
-        with open(UPDATE_FILE, "w", encoding="utf-8", newline="") as f:
-            f.write(remote_code)
-        messagebox.showinfo(title, "Installed. Close the app and open it again.")
-
-button(header, "Check for update", check_update, width=138, height=32).pack(side="right", padx=18)
-
-# Reticles / Community gallery
-gallery = pages["Studio"]
-tabs = ctk.CTkFrame(gallery, fg_color=BG)
-tabs.pack(fill="x", pady=(0, 10))
-tab_state = tk.StringVar(value="Community")
-for tab in ("Search", "Featured", "Favorites", "Community", "Workshop"):
-    ctk.CTkButton(
-        tabs, text=("◎  " if tab == "Community" else "") + tab,
-        width=104 if tab != "Community" else 126, height=38,
-        corner_radius=8, fg_color="#202a3b" if tab == "Community" else "transparent",
-        hover_color="#202a3b", text_color=ACCENT if tab == "Community" else FG,
-        font=font(13, tab == "Community"),
-        command=lambda t=tab: (tab_state.set(t), show_filter("Saved" if t == "Favorites" else "All"))
-    ).pack(side="left", padx=(0, 5))
-
-tools_row = ctk.CTkFrame(gallery, fg_color=BG)
-tools_row.pack(fill="x", pady=(0, 7))
-COLOR_FILTERS = {"Green": "1", "Cyan": "5", "Red": "7", "White": "0"}
-items = list(PRESETS)
-active_filter = "All"
-
-def pick(code):
-    use(read_code(code), PRESETS.index(code) if code in PRESETS else None)
-    open_page("Editor")
-
-def toggle_code_fav(code):
-    if code in cfg["fav"]:
-        cfg["fav"].remove(code)
-    else:
-        cfg["fav"].append(code)
-    show_filter()
-
-def add_cards():
-    start_index = len(cards)
-    for i in range(start_index, min(start_index + 24, len(items))):
-        code = items[i]
-        r, col_index = divmod(i, 6)
-        card = ctk.CTkFrame(
-            grid, fg_color=TILE, corner_radius=12, border_width=1,
-            border_color=ACCENT if code == marked else "#293247",
-            width=150, height=132
-        )
-        card.grid(row=r, column=col_index, padx=7, pady=7, sticky="nsew")
-        card.grid_propagate(False)
-        cv = tk.Canvas(card, width=112, height=88, bg=TILE, highlightthickness=0, cursor="hand2")
-        cv.pack(pady=(14, 2))
-        draw_cross(cv, 56, 44, read_code(code))
-        cv.bind("<Button-1>", lambda e, c=code: pick(c))
-        card.bind("<Button-1>", lambda e, c=code: pick(c))
-        bookmark = ctk.CTkButton(
-            card, text="★" if code in cfg["fav"] else "☆", width=25, height=24,
-            corner_radius=6, fg_color="transparent", hover_color="#30394e",
-            text_color=ACCENT if code in cfg["fav"] else MUTED,
-            command=lambda c=code: toggle_code_fav(c)
-        )
-        bookmark.place(relx=1.0, x=-7, y=6, anchor="ne")
-        cards[code] = card
-    more.configure(
-        text=f"Load more  ·  {len(cards)} / {len(items)}",
-        state="normal" if len(cards) < len(items) else "disabled"
-    )
-
-def show_filter(name=None):
-    global active_filter
-    if name is not None:
-        active_filter = name
-    query = search_var.get().strip().lower()
-    for child in grid.winfo_children():
-        child.destroy()
-    cards.clear()
-    base = cfg["fav"] if active_filter == "Saved" else [
-        c for c in PRESETS
-        if active_filter == "All" or read_code(c).get("c", "0") == COLOR_FILTERS.get(active_filter)
-    ]
-    items[:] = [c for c in base if not query or query in c.lower()]
-    if not items:
-        label(grid, "No matching crosshairs.", color=MUTED).grid(padx=12, pady=28)
-    add_cards()
-
-filter_values = ["All", "Saved", *COLOR_FILTERS.keys()]
-chips = ctk.CTkSegmentedButton(
-    tools_row, values=filter_values, command=show_filter,
-    selected_color=ACCENT, selected_hover_color=ACCENT_HOVER,
-    unselected_color="#202638", unselected_hover_color="#30394e",
-    text_color=FG, font=font(12, True), height=34
-)
-chips.pack(side="left")
-chips.set("All")
-
-search_var = tk.StringVar()
-search_entry = ctk.CTkEntry(
-    tools_row, textvariable=search_var, placeholder_text="⌕  Search reticle code...",
-    width=230, height=35, corner_radius=9, fg_color=CARD,
-    border_color="#30394e"
-)
-search_entry.pack(side="left", padx=12)
-search_var.trace_add("write", lambda *_: show_filter())
-more = button(tools_row, "Load more", add_cards, width=125, height=34)
-more.pack(side="right")
-
-label(gallery, "Community designs", 18, True).pack(anchor="w", pady=(5, 1))
-label(gallery, "Choose a reticle preset, save your favorites, or open the editor to customize it.",
-      11, False, MUTED).pack(anchor="w", pady=(0, 8))
-
-grid_wrap = ctk.CTkScrollableFrame(
-    gallery, fg_color=SIDE, corner_radius=13,
-    scrollbar_button_color="#30394e", scrollbar_button_hover_color=ACCENT
-)
-grid_wrap.pack(fill="both", expand=True)
-grid = ctk.CTkFrame(grid_wrap, fg_color=SIDE)
-grid.pack(fill="both", expand=True, padx=5, pady=5)
-for column in range(6):
-    grid.grid_columnconfigure(column, weight=1, uniform="reticles")
-add_cards()
-
-# Editor page retains live preview and all original customization controls
-studio = pages["Editor"]
-stage = ctk.CTkFrame(studio, fg_color=SIDE, corner_radius=16, border_width=1, border_color=CARD)
-stage.pack(side="left", fill="y")
-preview = tk.Canvas(stage, width=360, height=220, bg="#252c45", highlightthickness=0)
-preview.pack(padx=14, pady=14)
-status = label(stage, "", 14, True)
-status.pack()
-ctk.CTkSwitch(stage, text="Visible (F6)", variable=show, onvalue=True, offvalue=False,
-              progress_color=ACCENT, font=font(13), command=refresh).pack(pady=6)
-
-def row(parent, text):
-    r = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=10)
-    r.pack(fill="x", pady=3, padx=(0, 6))
-    label(r, text).pack(side="left", padx=14, pady=9)
-    return r
-
-def slider(parent, text, lo, hi, read, write):
-    r = row(parent, text)
-    number = label(r, "", 13, True, ACCENT, width=44)
-    number.pack(side="right", padx=8)
-    bar = ctk.CTkSlider(r, from_=lo, to=hi, number_of_steps=hi - lo, width=230,
-                        progress_color=ACCENT, button_color=FG, button_hover_color=ACCENT_HOVER,
-                        command=lambda v: write(int(round(v))))
-    bar.pack(side="right")
-    def update():
-        bar.set(read())
-        number.configure(text=str(read()))
-    updaters.append(update)
-
-def switch(parent, text, key, default):
-    r = row(parent, text)
-    sw = ctk.CTkSwitch(r, text="", width=46, progress_color=ACCENT,
-                       command=lambda: change(key, sw.get()))
-    sw.pack(side="right", padx=10)
-    updaters.append(lambda: sw.select() if get(key, default) else sw.deselect())
-
-def pick_color():
-    new = colorchooser.askcolor()[1]
-    if new:
-        current["u"] = new[1:].upper()
-        change("c", 8)
 
 def code_text():
-    return ";".join(["0", "P"] + [x for k, v in current.items() if k != "P" for x in (k, v)])
-
-def copy_code():
-    root.clipboard_clear()
-    root.clipboard_append(code_text())
-
-def toggle_fav():
-    if image:
-        return
-    code = code_text()
-    if code in cfg["fav"]:
-        cfg["fav"].remove(code)
-    else:
-        cfg["fav"].append(code)
-    refresh()
-    show_filter("Saved" if active_filter == "Saved" else active_filter)
-
-fav_button = button(stage, "☆ Save crosshair", toggle_fav)
-fav_button.pack(fill="x", padx=14, pady=3)
-pair = ctk.CTkFrame(stage, fg_color=SIDE)
-pair.pack(pady=(3, 10))
-button(pair, "Copy code", copy_code, fg_color=ACCENT, width=172).pack(side="left", padx=4)
-button(pair, "Reset", lambda: use({"P": "1"}), width=172).pack(side="left", padx=4)
-design = ctk.CTkScrollableFrame(studio, fg_color=BG)
-design.pack(side="left", fill="both", expand=True, padx=(12, 0))
-r = row(design, "Color")
-button(r, "+", pick_color, width=30, fg_color=BG).pack(side="right", padx=(4, 10))
-for n in range(7, -1, -1):
-    ctk.CTkButton(r, text="", width=24, height=24, corner_radius=12, fg_color=COLORS[n],
-                  hover_color=COLORS[n], border_width=1, border_color=MUTED,
-                  command=lambda n=n: change("c", n)).pack(side="right", padx=2)
-
-def stat(key, default):
-    return (lambda: get(key, default)), (lambda v: change(key, v))
-
-switch(design, "Outlines", "h", 1)
-slider(design, "Outline thickness", 1, 6, *stat("t", 1))
-switch(design, "Center dot", "d", 0)
-slider(design, "Dot size", 1, 6, *stat("z", 2))
-for title, n, length, offset in (("INNER LINES", "0", 6, 3), ("OUTER LINES", "1", 2, 10)):
-    label(design, title, 12, True, MUTED).pack(anchor="w", pady=(14, 4))
-    switch(design, "Show lines", n + "b", 1)
-    slider(design, "Length", 0, 20, *stat(n + "l", length))
-    slider(design, "Thickness", 0, 10, *stat(n + "t", 2))
-    slider(design, "Offset", 0, 40, *stat(n + "o", offset))
-
-# import page
-entry = ctk.CTkEntry(pages["Import"], placeholder_text="Paste a Valorant code here",
-                     height=42, corner_radius=10, fg_color=CARD)
-entry.pack(fill="x", pady=6)
+    return ";".join(["0", "P"] + [x for k, v in S["data"].items() if k != "P" for x in (k, v)])
 
 
-def apply_code():
-    data = read_code(entry.get())
-    if data:
-        use(data)
-        open_page("Editor")
-    else:
-        messagebox.showerror("Mahdi Crosshair", "This code is not valid.")
-
-
-def import_image():
-    global image, selected
-    path = filedialog.askopenfilename(filetypes=[("Images", "*.png *.gif")])
-    if not path:
-        return
-    try:
-        img = tk.PhotoImage(file=path)
-    except tk.TclError:
-        messagebox.showerror("Mahdi Crosshair", "Cannot open this image.")
-        return
-    big = max(img.width(), img.height())
-    image, selected = (img.subsample(big // SIZE + 1) if big > SIZE else img), None
-    refresh()
-    open_page("Editor")
-
-
-button(pages["Import"], "Apply code", apply_code, fg_color=ACCENT).pack(fill="x", pady=6)
-button(pages["Import"], "Import PNG image", import_image).pack(fill="x", pady=6)
-
-
-# settings page
-def setting(key):
-    def write(v):
-        cfg[key] = v
-        place()
-        refresh()
-        sync()
-    return (lambda: cfg[key]), write
-
-
-def reset_settings():
-    cfg.update(opacity=100, x=0, y=0)
-    place()
-    refresh()
-    sync()
-
-
-def toggle_theme():
-    cfg["theme"] = "dark" if theme_switch.get() else "light"
-    ctk.set_appearance_mode(cfg["theme"])
-
-
-theme_switch = ctk.CTkSwitch(row(pages["Settings"], "Dark mode"), text="", width=46,
-                             progress_color=ACCENT, command=toggle_theme)
-theme_switch.pack(side="right", padx=10)
-updaters.append(lambda: theme_switch.select() if cfg["theme"] == "dark"
-                else theme_switch.deselect())
-slider(pages["Settings"], "Opacity (%)", 20, 100, *setting("opacity"))
-slider(pages["Settings"], "Left / right", -200, 200, *setting("x"))
-slider(pages["Settings"], "Up / down", -200, 200, *setting("y"))
-button(pages["Settings"], "Reset settings", reset_settings).pack(fill="x", pady=12, padx=(0, 6))
-
-# help page
-for title, text in (
-        ("Hotkeys", "F6  show / hide\nF7  next crosshair\nF8  minimize / open menu"),
-        ("In game", "Use Borderless or Windowed mode.\nCheck that the game allows overlays."),
-        ("Your own image", "Use a small PNG with a transparent background."),
-        ("Saving", "Saved when you close. Imported images are not saved.")):
-    box = ctk.CTkFrame(pages["Help"], fg_color=CARD, corner_radius=12)
-    box.pack(fill="x", pady=5)
-    label(box, title, 14, True, ACCENT).pack(anchor="w", padx=14, pady=(8, 0))
-    label(box, text, justify="left").pack(anchor="w", padx=14, pady=(0, 8))
-
-KEYS = (0x75, 0x76, 0x77)  # F6, F7, F8
-pressed = dict.fromkeys(KEYS, False)
-
-
-def check_key():
-    for key in KEYS:
-        down = bool(user32.GetAsyncKeyState(key) & 0x8000)
-        if down and not pressed[key]:
-            if key == 0x75:
-                show.set(not show.get())
-                refresh()
-            elif key == 0x76:
-                n = 0 if selected is None else (selected + 1) % len(PRESETS)
-                use(read_code(PRESETS[n]), n)
-            elif root.state() == "iconic":
-                root.deiconify()
-            else:
-                root.iconify()
-        pressed[key] = down
-    root.after(30, check_key)
+def use(code):
+    S["data"], S["image"] = read_code(code), None
 
 
 def load():
     try:
-        with open(SAVE_FILE, encoding="utf-8") as f:
+        with open(SAVE_FILE) as f:
             saved = json.load(f)
-        cfg.update(opacity=int(saved["opacity"]), x=int(saved["x"]), y=int(saved["y"]))
-        cfg["theme"] = "light" if saved.get("theme") == "light" else "dark"
-        cfg["fav"] = [c for c in saved.get("fav", []) if isinstance(c, str)]
-        return read_code(saved["code"])
+        S.update(opacity=int(saved["opacity"]), x=int(saved["x"]), y=int(saved["y"]),
+                 theme="light" if saved.get("theme") == "light" else "dark",
+                 fav=[c for c in saved.get("fav", []) if isinstance(c, str)])
+        use(saved["code"])
     except (OSError, ValueError, KeyError, TypeError):
-        return read_code(MY_CODE)
+        pass
 
 
-def close():
+def save():
+    keep = {k: S[k] for k in ("opacity", "x", "y", "theme", "fav")}
     try:
-        with open(SAVE_FILE, "w", encoding="utf-8") as f:
-            json.dump(dict(cfg, code=code_text()), f)
+        with open(SAVE_FILE, "w") as f:
+            json.dump(dict(keep, code=code_text()), f)
     except OSError:
         pass
-    root.destroy()
 
 
-root.protocol("WM_DELETE_WINDOW", close)
-open_page("Studio")
-use(load())
-ctk.set_appearance_mode(cfg["theme"])
-place()
-root.update()
-# mouse clicks go through the crosshair
-hwnd = user32.GetParent(overlay.winfo_id())
-ex = user32.GetWindowLongW(hwnd, -20)
-user32.SetWindowLongW(hwnd, -20, ex | 0x80000 | 0x20 | 0x80 | 0x08000000)
-check_key()
-root.mainloop()
+class Api:
+    """Functions that the HTML menu can call."""
+
+    def state(self):
+        keys = ("data", "show", "opacity", "x", "y", "theme", "image")
+        return dict({k: S[k] for k in keys}, prims=prims(S["data"]), code=code_text(),
+                    fav=[tile(c) for c in S["fav"]], saved=code_text() in S["fav"])
+
+    def _done(self):
+        S["rev"] += 1
+        return self.state()
+
+    def init(self):
+        return {"presets": [tile(c) for c in PRESETS], "version": VERSION, "state": self.state()}
+
+    def pick(self, code):
+        use(code)
+        return self._done()
+
+    def change(self, key, value):
+        S["data"], S["image"] = {**S["data"], key: str(value)}, None
+        return self._done()
+
+    def option(self, key, value):
+        if key in ("show", "opacity", "x", "y", "theme"):
+            S[key] = value
+        return self._done()
+
+    def apply_code(self, code):
+        if not read_code(code):
+            return None
+        return self.pick(code)
+
+    def reset(self):
+        S["data"], S["image"] = {"P": "1"}, None
+        return self._done()
+
+    def favorite(self):
+        code = code_text()
+        if code in S["fav"]:
+            S["fav"].remove(code)
+        elif not S["image"]:
+            S["fav"].append(code)
+        return self._done()
+
+    def image(self, url):
+        S["image"] = url.split(",", 1)[1]
+        return self._done()
+
+    def check(self):
+        try:
+            with urllib.request.urlopen(UPDATE_URL, timeout=8) as answer:
+                code = answer.read().decode("utf-8")
+            compile(code, "update", "exec")
+        except (OSError, SyntaxError, ValueError):
+            return {"new": 0, "msg": "Cannot check. Look at your internet and the GitHub link."}
+        new = version_of(code)
+        if new <= VERSION:
+            return {"new": 0, "msg": f"You have the latest version ({VERSION})."}
+        self._code = code
+        return {"new": new}
+
+    def install(self):
+        with open(UPDATE_FILE, "w", encoding="utf-8", newline="") as f:
+            f.write(self._code)
+        return "Installed. Close the app and open it again."
+
+
+def overlay():
+    """The crosshair on the screen and the hotkeys, in their own thread."""
+    root = tk.Tk()
+    root.overrideredirect(True)
+    root.attributes("-topmost", True)
+    root.attributes("-transparentcolor", TRANSPARENT)
+    canvas = tk.Canvas(root, width=SIZE, height=SIZE, bg=TRANSPARENT, highlightthickness=0)
+    canvas.pack()
+    root.update()
+    hwnd = user32.GetParent(root.winfo_id())
+    ex = user32.GetWindowLongW(hwnd, -20)
+    user32.SetWindowLongW(hwnd, -20, ex | 0x80000 | 0x20 | 0x80 | 0x08000000)
+    pressed = {0x75: False, 0x76: False, 0x77: False}  # F6, F7, F8
+    drawn, preset, small, photo = 0, 0, False, None
+
+    def tick():
+        nonlocal drawn, preset, small, photo
+        if S["quit"]:
+            root.destroy()
+            return
+        for key in pressed:
+            down = bool(user32.GetAsyncKeyState(key) & 0x8000)
+            if down and not pressed[key]:
+                if key == 0x77:
+                    window.restore() if small else window.minimize()
+                    small = not small
+                else:
+                    if key == 0x75:
+                        S["show"] = not S["show"]
+                    else:
+                        preset = (preset + 1) % len(PRESETS)
+                        use(PRESETS[preset])
+                    S["rev"] += 1
+                    try:
+                        window.evaluate_js("void sync()")
+                    except Exception:
+                        pass
+            pressed[key] = down
+        if drawn != S["rev"]:
+            drawn = S["rev"]
+            canvas.delete("all")
+            if S["image"]:
+                try:
+                    photo = tk.PhotoImage(data=S["image"])
+                    big = max(photo.width(), photo.height())
+                    if big > SIZE:
+                        photo = photo.subsample(big // SIZE + 1)
+                    canvas.create_image(C, C, image=photo)
+                except tk.TclError:
+                    S["image"] = None
+            else:
+                draw_cross(canvas, C, C, S["data"])
+            root.attributes("-alpha", S["opacity"] / 100 if S["show"] else 0.0)
+            px = (root.winfo_screenwidth() - SIZE) // 2 + S["x"]
+            py = (root.winfo_screenheight() - SIZE) // 2 + S["y"]
+            root.geometry(f"{SIZE}x{SIZE}+{px}+{py}")
+        root.after(30, tick)
+
+    tick()
+    root.mainloop()
+    photo = canvas = root = None
+    gc.collect()
+
+
+HTML = r"""<!doctype html><meta charset="utf-8"><style>
+:root{--bg:#0b0b0b;--panel:#111;--item:#1a1a1a;--text:#ededed;--muted:#8a8a8a;--a:#ff7a00;--line:#262626}
+body.light{--bg:#fff;--panel:#f5f5f5;--item:#fff;--text:#111;--muted:#666;--line:#ddd}
+*{box-sizing:border-box;margin:0}
+body{height:100vh;display:flex;flex-direction:column;overflow:hidden;font:13px "Segoe UI",sans-serif;color:var(--text);background:var(--bg)}
+header{display:flex;align-items:center;gap:8px;padding:0 14px;height:48px;background:var(--panel);border-bottom:2px solid var(--a)}
+h1{font-size:15px;margin-right:auto}h1 b{color:var(--a)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:290px 1fr 310px}
+section{padding:14px;overflow:auto;display:flex;flex-direction:column;gap:9px;background:var(--panel)}
+section:nth-child(2){background:var(--bg);border-inline:1px solid var(--line)}
+button,input[type=text]{font:inherit;color:var(--text);background:var(--item);border:1px solid var(--line);border-radius:3px;padding:7px 11px}
+button{cursor:pointer}button:hover{border-color:var(--a)}
+button.on,.main{background:var(--a);border-color:var(--a);color:#000;font-weight:600}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.tile{aspect-ratio:1;padding:0;background:#161616}.tile.on{background:#161616;border:2px solid var(--a)}
+svg{width:100%;height:100%}
+#stage{flex:1;min-height:200px;display:grid;place-items:center;background:#161616;border:1px solid var(--line)}
+#stage[data-bg=Sand]{background:#b9a47a}#stage[data-bg=Grass]{background:#4f7038}#stage[data-bg=Sky]{background:#9cc8ee}
+#view{width:300px;height:300px;display:grid;place-items:center}
+h3{font-size:12px;border-bottom:1px solid var(--line);padding-bottom:5px;margin-top:6px}
+label{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted)}
+label span{flex:1}label b{width:34px;text-align:right;color:var(--text)}
+input[type=range]{width:130px;accent-color:var(--a)}input[type=checkbox]{width:16px;height:16px;accent-color:var(--a)}
+.dot{width:22px;height:22px;padding:0}
+#toast{position:fixed;bottom:20px;left:50%;translate:-50%;background:var(--a);color:#000;padding:9px 16px;border-radius:3px}
+</style>
+<header><h1>Mahdi <b>Crosshair</b></h1><span id="ver"></span><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
+<main>
+<section><h3>Library</h3><div class="row" id="filters"></div><div id="grid"></div><button id="more">Show more</button></section>
+<section><div id="stage"><div id="view"></div></div>
+<div class="row" id="scenes"></div>
+<label><span>Visible (F6)</span><input type="checkbox" id="show"></label>
+<div class="row"><input type="text" id="code" placeholder="Valorant code" style="flex:1"><button id="apply">Apply</button><button id="copy">Copy</button></div>
+<div class="row"><button id="fav" class="main">Save</button><button id="import">Import PNG</button><input type="file" id="png" accept=".png,.gif" hidden><span style="color:var(--muted)">F7 next &middot; F8 minimize</span></div></section>
+<section><h3>Color</h3><div class="row" id="colors"></div><div id="controls" style="display:contents"></div><button id="reset">Reset crosshair</button></section>
+</main><div id="toast" hidden></div>
+<script>
+const $=id=>document.getElementById(id),api=()=>window.pywebview.api;
+const HEX=["#fff","#0f0","#7fff00","#dfff00","#ff0","#0ff","#f0f","#f00"],FILTERS={All:"",White:"0",Green:"1",Cyan:"5",Red:"7",Saved:""};
+const LOOK=[["Style"],["Outline","h",1],["Outline size","t",1,1,6],["Center dot","d",0],["Dot size","z",2,1,6],["Inner lines"],["Show","0b",1],["Length","0l",6,0,20],["Thickness","0t",2,0,10],["Gap","0o",3,0,40],["Outer lines"],["Show","1b",1],["Length","1l",2,0,20],["Thickness","1t",2,0,10],["Gap","1o",10,0,40]];
+const PLACE=[["Screen"],["Opacity","opacity",20,100],["Left / right","x",-200,200],["Up / down","y",-200,200]];
+let P=[],S,filter="All",shown=12,sel="";
+const svg=(list,h)=>`<svg viewBox="${-h} ${-h} ${2*h} ${2*h}">`+list.map(p=>p[0]=="r"?`<rect x="${p[1]}" y="${p[2]}" width="${p[3]}" height="${p[4]}" fill="${p[5]}"/>`:p[0]=="p"?`<polygon points="${p[1]}" fill="${p[2]}"/>`:`<circle cx="${p[1]}" cy="${p[2]}" r="${p[3]}" fill="none" stroke="${p[5]}" stroke-width="${p[4]}"/>`).join("")+"</svg>";
+const el=(parent,tag,props)=>parent.appendChild(Object.assign(document.createElement(tag),props));
+let timer;function toast(t){$("toast").textContent=t;$("toast").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("toast").hidden=true,3000)}
+const updaters=[];
+function control(c,place){const box=$("controls");
+ if(c.length==1){el(box,"h3",{textContent:c[0]});return}
+ const row=el(box,"label",{});el(row,"span",{textContent:c[0]});
+ const toggle=!place&&c.length==3,i=el(row,"input",{type:toggle?"checkbox":"range"}),out=toggle?null:el(row,"b",{});
+ if(!toggle){i.min=place?c[2]:c[3];i.max=place?c[3]:c[4]}
+ i.oninput=async()=>render(await (place?api().option(c[1],+i.value):api().change(c[1],toggle?+i.checked:i.value)));
+ updaters.push(()=>{const v=place?S[c[1]]:Math.trunc(+(S.data[c[1]]??c[2]));if(toggle)i.checked=!!v;else{if(document.activeElement!=i)i.value=v;out.textContent=v}})}
+function library(){const list=filter=="Saved"?S.fav:P.filter(t=>!FILTERS[filter]||t.color==FILTERS[filter]);
+ $("grid").innerHTML=list.length?"":"Nothing saved yet.";
+ list.slice(0,shown).forEach(t=>el($("grid"),"button",{className:"tile"+(t.code==sel?" on":""),innerHTML:svg(t.prims,22),onclick:async()=>{sel=t.code;render(await api().pick(t.code))}}));
+ $("more").hidden=shown>=list.length;$("more").textContent=`Show more (${Math.min(shown,list.length)} / ${list.length})`;
+ [...$("filters").children].forEach(b=>b.className=b.textContent==filter?"on":"")}
+function render(state){S=state;document.body.className=S.theme;
+ $("view").innerHTML=S.image?`<img src="data:image/png;base64,${S.image}" style="max-width:280px">`:svg(S.prims,30);
+ $("show").checked=S.show;$("fav").textContent=S.saved?"Saved":"Save";updaters.forEach(u=>u());library()}
+async function sync(){render(await api().state())}
+addEventListener("pywebviewready",async()=>{const start=await api().init();P=start.presets;S=start.state;$("ver").textContent="v"+start.version;
+ Object.keys(FILTERS).forEach(n=>el($("filters"),"button",{textContent:n,onclick:()=>{filter=n;shown=12;library()}}));
+ ["Night","Sand","Grass","Sky"].forEach(n=>el($("scenes"),"button",{textContent:n,onclick:()=>$("stage").dataset.bg=n}));
+ HEX.forEach((h,n)=>el($("colors"),"button",{className:"dot",style:"background:"+h,onclick:async()=>render(await api().change("c",n))}));
+ el($("colors"),"input",{type:"color",onchange:async e=>{await api().change("u",e.target.value.slice(1));render(await api().change("c",8))}});
+ LOOK.forEach(c=>control(c,false));PLACE.forEach(c=>control(c,true));
+ $("more").onclick=()=>{shown+=12;library()};
+ $("theme").onclick=async()=>render(await api().option("theme",S.theme=="dark"?"light":"dark"));
+ $("show").onchange=async()=>render(await api().option("show",$("show").checked));
+ $("apply").onclick=async()=>{const r=await api().apply_code($("code").value);r?render(r):toast("This code is not valid.")};
+ $("copy").onclick=()=>{$("code").value=S.code;$("code").select();document.execCommand("copy");toast("Code copied")};
+ $("fav").onclick=async()=>render(await api().favorite());
+ $("reset").onclick=async()=>render(await api().reset());
+ $("import").onclick=()=>$("png").click();
+ $("png").onchange=()=>{const f=new FileReader();f.onload=async()=>render(await api().image(f.result));f.readAsDataURL($("png").files[0])};
+ $("update").onclick=async()=>{const r=await api().check();if(!r.new)toast(r.msg);else if(confirm(`Version ${r.new} is available. Install it?`))toast(await api().install())};
+ render(S)});
+</script>"""
+
+load()
+window = webview.create_window("Mahdi Crosshair", html=HTML, js_api=Api(), width=1220,
+                               height=780, min_size=(1040, 660), background_color="#0b0b0b")
+thread = threading.Thread(target=overlay, daemon=True)
+thread.start()
+webview.start()
+save()
+S["quit"] = True
+thread.join(2)
