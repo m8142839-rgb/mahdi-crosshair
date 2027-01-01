@@ -13,7 +13,7 @@ try:
 except Exception:
     pass
 
-VERSION = 13
+VERSION = 14
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -375,10 +375,13 @@ label span{flex:1}label b{width:34px;text-align:right;color:var(--text)}
 input[type=range]{width:130px;accent-color:var(--a)}input[type=checkbox]{width:16px;height:16px;accent-color:var(--a)}
 .dot{width:22px;height:22px;padding:0}
 #toast{position:fixed;bottom:20px;left:50%;translate:-50%;background:var(--a);color:#000;padding:9px 16px;border-radius:3px}
+#power{position:relative;width:70px;height:30px;padding:0 11px 0 0;border:0;border-radius:15px;background:#555;color:#fff;font-size:11px;font-weight:700;text-align:right}
+#power::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff}
+#power.on{background:#6cb33f;color:#fff;padding:0 0 0 13px;text-align:left}#power.on::after{left:43px}
 </style>
 <header><h1>Mahdi <b>Crosshair</b> <span id="ver"></span></h1><button id="edit">Customize</button><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
 <main>
-<section><div class="row"><b style="margin-right:auto">Visible (F6)</b><label><input type="radio" name="vis" id="on">On</label><label><input type="radio" name="vis" id="off">Off</label></div>
+<section><div class="row"><b style="margin-right:auto">Crosshair (F6)</b><button id="power"></button></div>
 <div id="stage"><div id="view"></div></div>
 <div class="row" id="scenes"></div>
 <div class="row"><input type="text" id="code" placeholder="Valorant code" style="flex:1"><button id="apply">Apply</button><button id="copy">Copy</button></div>
@@ -392,7 +395,7 @@ const $=id=>document.getElementById(id),api=()=>window.pywebview.api;
 const HEX=["#fff","#0f0","#7fff00","#dfff00","#ff0","#0ff","#f0f","#f00"],FILTERS={All:"",White:"0",Green:"1",Cyan:"5",Red:"7",Saved:""};
 const LOOK=[["Style"],["Outline","h",1],["Outline size","t",1,1,6],["Center dot","d",0],["Dot size","z",2,1,6],["Inner lines"],["Show","0b",1],["Length","0l",6,0,20],["Thickness","0t",2,0,10],["Gap","0o",3,0,40],["Outer lines"],["Show","1b",1],["Length","1l",2,0,20],["Thickness","1t",2,0,10],["Gap","1o",10,0,40]];
 const PLACE=[["Screen"],["Opacity","opacity",20,100],["Left / right","x",-200,200],["Up / down","y",-200,200]];
-let P=[],S,filter="All",shown=20,sel="";
+let P=[],S,filter="All",shown=0,sel="";
 const svg=(list,h)=>`<svg viewBox="${-h} ${-h} ${2*h} ${2*h}">`+list.map(p=>p[0]=="r"?`<rect x="${p[1]}" y="${p[2]}" width="${p[3]}" height="${p[4]}" fill="${p[5]}"/>`:p[0]=="p"?`<polygon points="${p[1]}" fill="${p[2]}"/>`:`<circle cx="${p[1]}" cy="${p[2]}" r="${p[3]}" fill="none" stroke="${p[5]}" stroke-width="${p[4]}"/>`).join("")+"</svg>";
 const el=(parent,tag,props)=>parent.appendChild(Object.assign(document.createElement(tag),props));
 let timer;function toast(t){$("toast").textContent=t;$("toast").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("toast").hidden=true,3000)}
@@ -404,25 +407,29 @@ function control(c,place){const box=$("controls");
  if(!toggle){i.min=place?c[2]:c[3];i.max=place?c[3]:c[4]}
  i.oninput=async()=>render(await (place?api().option(c[1],+i.value):api().change(c[1],toggle?+i.checked:i.value)));
  updaters.push(()=>{const v=place?S[c[1]]:Math.trunc(+(S.data[c[1]]??c[2]));if(toggle)i.checked=!!v;else{if(document.activeElement!=i)i.value=v;out.textContent=v}})}
+function fill(){const g=$("grid"),cols=getComputedStyle(g).gridTemplateColumns.split(" ").length;
+ return cols*Math.ceil(g.parentElement.clientHeight/(g.clientWidth/cols))}
 function library(){const list=filter=="Saved"?S.fav:P.filter(t=>!FILTERS[filter]||t.color==FILTERS[filter]);
+ const count=Math.max(shown,fill());
  $("grid").innerHTML=list.length?"":"Nothing saved yet.";
- list.slice(0,shown).forEach(t=>el($("grid"),"button",{className:"tile"+(t.code==sel?" on":""),innerHTML:svg(t.prims,22),onclick:async()=>{sel=t.code;render(await api().pick(t.code))}}));
- $("more").hidden=shown>=list.length;$("more").textContent=`Show more (${Math.min(shown,list.length)} / ${list.length})`;
+ list.slice(0,count).forEach(t=>el($("grid"),"button",{className:"tile"+(t.code==sel?" on":""),innerHTML:svg(t.prims,22),onclick:async()=>{sel=t.code;render(await api().pick(t.code))}}));
+ $("more").hidden=count>=list.length;$("more").textContent=`Show more (${Math.min(count,list.length)} / ${list.length})`;
  [...$("filters").children].forEach(b=>b.className=b.textContent==filter?"on":"")}
 function render(state){S=state;document.body.className=S.theme;
  $("view").innerHTML=S.image?`<img src="data:image/png;base64,${S.image}" style="max-width:280px">`:svg(S.prims,30);
- $("on").checked=S.show;$("off").checked=!S.show;$("fav").textContent=S.saved?"Saved":"Save";updaters.forEach(u=>u());library()}
+ $("power").className=S.show?"on":"";$("power").textContent=S.show?"ON":"OFF";$("fav").textContent=S.saved?"Saved":"Save";updaters.forEach(u=>u());library()}
 async function sync(){render(await api().state())}
 addEventListener("pywebviewready",async()=>{const start=await api().init();P=start.presets;S=start.state;$("ver").textContent="v"+start.version;
- Object.keys(FILTERS).forEach(n=>el($("filters"),"button",{textContent:n,onclick:()=>{filter=n;shown=20;library()}}));
+ Object.keys(FILTERS).forEach(n=>el($("filters"),"button",{textContent:n,onclick:()=>{filter=n;shown=0;library()}}));
  ["Night","Sand","Grass","Sky"].forEach(n=>el($("scenes"),"button",{textContent:n,onclick:()=>$("stage").dataset.bg=n}));
  HEX.forEach((h,n)=>el($("colors"),"button",{className:"dot",style:"background:"+h,onclick:async()=>render(await api().change("c",n))}));
  el($("colors"),"input",{type:"color",onchange:async e=>{await api().change("u",e.target.value.slice(1));render(await api().change("c",8))}});
  LOOK.forEach(c=>control(c,false));PLACE.forEach(c=>control(c,true));
- $("more").onclick=()=>{shown+=20;library()};
+ $("more").onclick=()=>{shown=Math.max(shown,fill())+20;library()};
  $("theme").onclick=async()=>render(await api().option("theme",S.theme=="dark"?"light":"dark"));
- ["on","off"].forEach(i=>$(i).onchange=async()=>render(await api().option("show",i=="on")));
- $("edit").onclick=()=>$("edit").classList.toggle("on",document.querySelector("main").classList.toggle("edit"));
+ $("power").onclick=async()=>render(await api().option("show",!S.show));
+ $("edit").onclick=()=>{$("edit").classList.toggle("on",document.querySelector("main").classList.toggle("edit"));library()};
+ addEventListener("resize",library);
  [["dc","Discord"],["ig","Instagram"]].forEach(([i,n])=>$(i).onclick=async()=>{const m=await api().social(n);if(m)toast(m)});
  $("apply").onclick=async()=>{const r=await api().apply_code($("code").value);r?render(r):toast("This code is not valid.")};
  $("copy").onclick=()=>{$("code").value=S.code;$("code").select();document.execCommand("copy");toast("Code copied")};
