@@ -8,7 +8,7 @@ from tkinter import colorchooser, filedialog, messagebox
 
 import customtkinter as ctk
 
-VERSION = 8
+VERSION = 7
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -36,7 +36,7 @@ if version_of(new_code) > VERSION:
     raise SystemExit
 
 user32 = ctypes.windll.user32
-# colors are (light mode, dark mode) — cyan/violet AimForge-inspired palette
+# colors are (light mode, dark mode)
 BG, SIDE, CARD = ("#f3f4f7", "#0d0f18"), ("#e4e7ee", "#131726"), ("#ffffff", "#1d2338")
 FG, MUTED = ("#151821", "#eef0f5"), ("#5d6475", "#8b93a7")
 ACCENT, ACCENT_HOVER, TILE = "#00e5ff", "#8b6cff", "#161b2c"  # crosshair tiles stay dark
@@ -142,7 +142,7 @@ def draw_cross(cv, cx, cy, data):
 ctk.set_appearance_mode("dark")
 root = ctk.CTk(fg_color=BG)
 root.title("Mahdi Crosshair")
-root.geometry("1160x740")
+root.geometry("1120x720")
 root.resizable(False, False)
 
 current, cfg, updaters, cards = {}, {"opacity": 100, "x": 0, "y": 0, "theme": "dark", "fav": []}, [], {}
@@ -169,12 +169,8 @@ def label(parent, text, size=13, bold=False, color=FG, **kw):
 def button(parent, text, command, **kw):
     kw.setdefault("fg_color", CARD)
     kw.setdefault("text_color", "#05121a" if kw["fg_color"] == ACCENT else FG)
-    return ctk.CTkButton(parent, text=text, command=command, font=font(13, True), height=36,
+    return ctk.CTkButton(parent, text=text, command=command, font=font(13, True), height=38,
                          corner_radius=10, hover_color=ACCENT_HOVER, **kw)
-
-
-def code_text():
-    return ";".join(["0", "P"] + [x for k, v in current.items() if k != "P" for x in (k, v)])
 
 
 def refresh():
@@ -183,11 +179,11 @@ def refresh():
     overlay.attributes("-alpha", cfg["opacity"] / 100 if show.get() else 0.0)
     if image:
         screen.create_image(C, C, image=image)
-        preview.create_image(180, 105, image=image)
+        preview.create_image(180, 110, image=image)
     else:
         draw_cross(screen, C, C, current)
-        draw_cross(preview, 180, 105, current)
-        preview.scale("all", 180, 105, 5, 5)
+        draw_cross(preview, 180, 110, current)
+        preview.scale("all", 180, 110, 5, 5)
         preview.itemconfig("stroke", width=5 * max(1, get("0t", 2)))
     status.configure(text="● ACTIVE" if show.get() else "○ HIDDEN",
                      text_color="#3ddc84" if show.get() else MUTED)
@@ -236,52 +232,29 @@ def place():
     overlay.geometry(f"{SIZE}x{SIZE}+{px}+{py}")
 
 
-# top bar (AimForge-inspired layout: brand + visibility/update + version)
-top_bar = ctk.CTkFrame(root, height=58, fg_color=SIDE, corner_radius=0,
-                       border_width=1, border_color=CARD)
+# top header bar (v7: cyan/violet accent + clean status)
+top_bar = ctk.CTkFrame(root, height=64, fg_color=SIDE, corner_radius=0)
 top_bar.pack(side="top", fill="x")
 top_bar.pack_propagate(False)
-
-brand_box = ctk.CTkFrame(top_bar, fg_color="transparent")
-brand_box.pack(side="left", padx=(16, 18))
-brand_cv = tk.Canvas(brand_box, width=24, height=24, bg="#131726", highlightthickness=0)
-brand_cv.pack(side="left", padx=(0, 8))
-brand_cv.create_oval(3, 3, 21, 21, outline=ACCENT, width=2)
-brand_cv.create_line(12, 0, 12, 7, fill=ACCENT, width=2)
-brand_cv.create_line(12, 17, 12, 24, fill=ACCENT, width=2)
-brand_cv.create_line(0, 12, 7, 12, fill=ACCENT, width=2)
-brand_cv.create_line(17, 12, 24, 12, fill=ACCENT, width=2)
-label(brand_box, "MAHDI", 17, True).pack(side="left")
-label(brand_box, "FORGE", 17, True, ACCENT).pack(side="left", padx=(4, 0))
-
-body = ctk.CTkFrame(root, fg_color=BG)
-body.pack(fill="both", expand=True)
-
-# left sidebar navigation rail (#0d0f18 / #131726)
-rail = ctk.CTkFrame(body, width=220, fg_color=SIDE, corner_radius=0)
-rail.pack(side="left", fill="y")
-rail.pack_propagate(False)
-
-main = ctk.CTkFrame(body, fg_color=BG)
-main.pack(side="left", fill="both", expand=True, padx=18, pady=14)
-
+main = ctk.CTkFrame(root, fg_color=BG)
+main.pack(fill="both", expand=True, padx=18, pady=14)
+label(top_bar, "MAHDI", 20, True).pack(side="left", padx=(18, 5))
+label(top_bar, "CROSSHAIR", 20, True, ACCENT).pack(side="left", padx=(0, 20))
 pages, nav = {}, {}
 
 
 def open_page(name):
     for key in pages:
         pages[key].pack_forget()
-        nav[key].configure(fg_color=CARD if key == name else "transparent",
-                           text_color=ACCENT if key == name else FG,
-                           border_width=1 if key == name else 0,
-                           border_color=ACCENT if key == name else SIDE)
+        nav[key].configure(fg_color=ACCENT if key == name else "transparent",
+                           text_color="#05121a" if key == name else FG)
     pages[name].pack(fill="both", expand=True)
 
 
 def check_update():
     title = "Mahdi Crosshair"
     try:
-        req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": "MahdiCrosshair/8"})
+        req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": "MahdiCrosshair/7"})
         with urllib.request.urlopen(req, timeout=8) as answer:
             code = answer.read().decode("utf-8")
         compile(code, "update", "exec")
@@ -297,61 +270,17 @@ def check_update():
         messagebox.showinfo(title, "Installed. Close the app and open it again.")
 
 
-def copy_code():
-    root.clipboard_clear()
-    root.clipboard_append(code_text())
+button(top_bar, "Check for update", check_update, width=138).pack(side="right", padx=14)
+label(top_bar, f"v{VERSION}", 11, True, ACCENT).pack(side="right")
+for name in ("Studio", "Import", "Settings", "Help"):
+    pages[name] = ctk.CTkFrame(main, fg_color=BG)
+    if name != "Studio":
+        label(pages[name], name, 22, True).pack(anchor="w", pady=(0, 14))
+    nav[name] = button(top_bar, name, lambda n=name: open_page(n), width=92,
+                       fg_color="transparent")
+    nav[name].pack(side="left", padx=2)
 
-
-def toggle_visibility():
-    show.set(not show.get())
-    refresh()
-
-
-button(top_bar, "Check for update", check_update, width=136).pack(side="right", padx=14)
-label(top_bar, f"v{VERSION}", 12, True, ACCENT).pack(side="right", padx=(0, 6))
-button(top_bar, "Eye", toggle_visibility, width=54).pack(side="right", padx=(0, 6))
-
-NAV_SECTIONS = (
-    ("Essentials", (("Reticles", "Studio"), ("Display Modes", "Settings"), ("Position & Size", "Settings"))),
-    ("Customization", (("Keybinds", "Help"), ("Designer", "Studio"), ("Cursor", "Import"))),
-    ("Support", (("Options", "Settings"), ("Help", "Help"))),
-)
-for page_name in ("Studio", "Import", "Settings", "Help"):
-    pages[page_name] = ctk.CTkFrame(main, fg_color=BG)
-    if page_name != "Studio":
-        label(pages[page_name], page_name, 22, True).pack(anchor="w", pady=(0, 14))
-
-for section_title, entries in NAV_SECTIONS:
-    label(rail, section_title, 11, True, MUTED).pack(anchor="w", padx=16, pady=(16, 6))
-    for item_label, target_page in entries:
-        btn = ctk.CTkButton(rail, text=item_label, anchor="w", height=36, corner_radius=8,
-                            fg_color="transparent", hover_color=CARD, text_color=FG,
-                            font=font(13, True),
-                            command=lambda p=target_page, k=item_label: (open_page(p), set_active_nav(k)))
-        btn.pack(fill="x", padx=10, pady=2)
-        nav[item_label] = btn
-
-
-def set_active_nav(active_key):
-    for key, btn in nav.items():
-        active = key == active_key
-        btn.configure(fg_color=CARD if active else "transparent",
-                      text_color=ACCENT if active else FG,
-                      border_width=1 if active else 0,
-                      border_color=ACCENT if active else SIDE)
-
-
-label(rail, "Overlay • Hotkeys • Community", 11, False, MUTED).pack(side="bottom", pady=14)
-
-# top content bar inside Studio (tabs + Share / Import)
-studio_top = ctk.CTkFrame(pages["Studio"], fg_color=BG)
-studio_top.pack(fill="x", pady=(0, 8))
-label(studio_top, "Community", 16, True, ACCENT).pack(side="left")
-label(studio_top, "  •  Minimal reticles for precise target tracking.", 12, False, MUTED).pack(side="left")
-button(studio_top, "Import", lambda: open_page("Import"), width=92).pack(side="right", padx=(6, 0))
-button(studio_top, "Share", copy_code, fg_color=ACCENT, width=92).pack(side="right")
-
-# bottom strip: pill filters, search, and reticle preset grid
+# bottom strip: filters, search, and crosshairs
 bottom = ctk.CTkFrame(pages["Studio"], fg_color=BG)
 bottom.pack(side="bottom", fill="x", pady=(10, 0))
 bar = ctk.CTkFrame(bottom, fg_color=BG)
@@ -371,10 +300,9 @@ def add_cards():
         card = ctk.CTkFrame(grid, fg_color=TILE, corner_radius=12, border_width=2,
                             border_color=ACCENT if code == marked else TILE)
         card.grid(row=0, column=i, padx=4)
-        cv = tk.Canvas(card, width=78, height=66, bg=TILE, highlightthickness=0, cursor="hand2")
+        cv = tk.Canvas(card, width=76, height=66, bg=TILE, highlightthickness=0, cursor="hand2")
         cv.pack(padx=7, pady=7)
-        draw_cross(cv, 39, 33, read_code(code))
-        cv.create_text(69, 10, text="BM", fill=MUTED, font=("Segoe UI", 8, "bold"))
+        draw_cross(cv, 38, 33, read_code(code))
         cv.bind("<Button-1>", lambda e, c=code: pick(c))
         cards[code] = card
     more.configure(text=f"Show more ({len(cards)} / {len(items)})",
@@ -406,12 +334,12 @@ chips.pack(side="left")
 chips.set("All")
 search_var = tk.StringVar()
 search_entry = ctk.CTkEntry(bar, textvariable=search_var, placeholder_text="Filter code...",
-                            width=155, height=34, corner_radius=8, fg_color=CARD)
+                            width=150, height=34, corner_radius=8, fg_color=CARD)
 search_entry.pack(side="left", padx=(10, 0))
 search_var.trace_add("write", lambda *_: show_filter())
 more = button(bar, "Show more", add_cards, width=175)
 more.pack(side="right")
-strip = ctk.CTkScrollableFrame(bottom, orientation="horizontal", height=90, fg_color=SIDE)
+strip = ctk.CTkScrollableFrame(bottom, orientation="horizontal", height=88, fg_color=SIDE)
 strip.pack(fill="x", pady=(8, 0))
 grid = ctk.CTkFrame(strip, fg_color=SIDE)
 grid.pack(side="left")
@@ -422,7 +350,7 @@ studio = ctk.CTkFrame(pages["Studio"], fg_color=BG)
 studio.pack(fill="both", expand=True)
 stage = ctk.CTkFrame(studio, fg_color=SIDE, corner_radius=16, border_width=1, border_color=CARD)
 stage.pack(side="left", fill="y")
-preview = tk.Canvas(stage, width=360, height=210, bg="#252c45", highlightthickness=0)
+preview = tk.Canvas(stage, width=360, height=220, bg="#252c45", highlightthickness=0)
 preview.pack(padx=14, pady=14)
 status = label(stage, "", 14, True)
 status.pack()
@@ -465,6 +393,15 @@ def pick_color():
     if new:
         current["u"] = new[1:].upper()
         change("c", 8)
+
+
+def code_text():
+    return ";".join(["0", "P"] + [x for k, v in current.items() if k != "P" for x in (k, v)])
+
+
+def copy_code():
+    root.clipboard_clear()
+    root.clipboard_append(code_text())
 
 
 def toggle_fav():
@@ -522,7 +459,6 @@ def apply_code():
     if data:
         use(data)
         open_page("Studio")
-        set_active_nav("Reticles")
     else:
         messagebox.showerror("Mahdi Crosshair", "This code is not valid.")
 
@@ -541,7 +477,6 @@ def import_image():
     image, selected = (img.subsample(big // SIZE + 1) if big > SIZE else img), None
     refresh()
     open_page("Studio")
-    set_active_nav("Reticles")
 
 
 button(pages["Import"], "Apply code", apply_code, fg_color=ACCENT).pack(fill="x", pady=6)
@@ -636,7 +571,6 @@ def close():
 
 root.protocol("WM_DELETE_WINDOW", close)
 open_page("Studio")
-set_active_nav("Reticles")
 use(load())
 ctk.set_appearance_mode(cfg["theme"])
 place()
