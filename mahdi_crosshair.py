@@ -8,7 +8,7 @@ from tkinter import colorchooser, filedialog, messagebox
 
 import customtkinter as ctk
 
-VERSION = 5
+VERSION = 6
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -34,9 +34,9 @@ if version_of(new_code) > VERSION:
 
 user32 = ctypes.windll.user32
 # colors are (light mode, dark mode)
-BG, SIDE, CARD = ("#f3f4f7", "#0f1115"), ("#e4e7ee", "#151821"), ("#ffffff", "#1c202b")
+BG, SIDE, CARD = ("#f3f4f7", "#0d0f18"), ("#e4e7ee", "#131726"), ("#ffffff", "#1d2338")
 FG, MUTED = ("#151821", "#eef0f5"), ("#5d6475", "#8b93a7")
-ACCENT, TILE = "#7c5cff", "#1c202b"  # crosshair tiles stay dark
+ACCENT, TILE = "#00cfe8", "#161b2c"  # crosshair tiles stay dark
 TRANSPARENT = "#010101"
 SIZE = 300
 C = SIZE // 2
@@ -57,6 +57,11 @@ PRESETS += [f"0;P;c;{c};h;{c % 2};0l;{l};0o;{o};0t;{t};d;{d};z;{3 if l else 4};1
                                (4, 4, 4, 0), (8, 5, 2, 0), (2, 3, 2, 1), (6, 0, 2, 0),
                                (0, 0, 2, 1), (10, 3, 1, 0), (5, 5, 3, 0))
             for c in (1, 5, 7, 0, 4, 6, 2, 3)]
+# new shapes, right after your crosshair
+PRESETS[1:1] = [f"0;P;sh;{shape};c;{c};u;8B5CF6FF;h;0;0l;{size};0t;2;d;{dot}"
+                for shape, size, dot in (("brackets", 10, 1), ("chevron", 9, 0),
+                                         ("ring", 9, 1), ("square", 7, 0))
+                for c in (5, 8, 1, 0)]
 del PRESETS[100:]
 
 
@@ -93,7 +98,28 @@ def draw_cross(cv, cx, cy, data):
     index = num("c", 0)
     col = COLORS[index] if 0 <= index < len(COLORS) else "#" + data.get("u", "FFFFFF")[:6]
     border = num("t", 1) if num("h", 1) else 0
-    for n, length, offset in (("0", 6, 3), ("1", 2, 10)):
+    shape = data.get("sh")
+    r, w = num("0l", 9), max(1, num("0t", 2))
+    if shape in ("brackets", "square"):
+        arm = r // 2 if shape == "brackets" else r
+        for side in (-1, 1):
+            edge = cx + side * r
+            rect(min(edge, edge - side * w), cy - r, max(edge, edge - side * w), cy + r)
+            left, right_ = sorted((edge, edge - side * arm))
+            rect(left, cy - r, right_, cy - r + w)
+            rect(left, cy + r - w, right_, cy + r)
+    elif shape == "chevron":
+        low, high = cy + r // 2, cy - r // 2
+        cv.create_polygon(cx - r, low, cx, high, cx + r, low, cx + r, low + w + 1,
+                          cx, high + w + 1, cx - r, low + w + 1, fill=col, outline="")
+    elif shape == "ring":
+        cv.create_oval(cx - r, cy - r, cx + r, cy + r, outline=col, width=w, tags="stroke")
+        a, b = cx - w // 2, cy - w // 2
+        rect(cx + r - 3, b, cx + r + 4, b + w)
+        rect(cx - r - 4, b, cx - r + 3, b + w)
+        rect(a, cy + r - 3, a + w, cy + r + 4)
+        rect(a, cy - r - 4, a + w, cy - r + 3)
+    for n, length, offset in (() if shape else (("0", 6, 3), ("1", 2, 10))):
         if not num(n + "b", 1):
             continue
         l = num(n + "l", length)
@@ -139,9 +165,9 @@ def label(parent, text, size=13, bold=False, color=FG, **kw):
 
 def button(parent, text, command, **kw):
     kw.setdefault("fg_color", CARD)
-    kw.setdefault("text_color", "#ffffff" if kw["fg_color"] == ACCENT else FG)
+    kw.setdefault("text_color", "#05121a" if kw["fg_color"] == ACCENT else FG)
     return ctk.CTkButton(parent, text=text, command=command, font=font(13, True), height=38,
-                         corner_radius=10, hover_color=ACCENT, **kw)
+                         corner_radius=10, hover_color="#8b6cff", **kw)
 
 
 def refresh():
@@ -155,6 +181,7 @@ def refresh():
         draw_cross(screen, C, C, current)
         draw_cross(preview, 180, 110, current)
         preview.scale("all", 180, 110, 5, 5)
+        preview.itemconfig("stroke", width=5 * max(1, get("0t", 2)))
     status.configure(text="● ACTIVE" if show.get() else "● HIDDEN",
                      text_color="#3ddc84" if show.get() else MUTED)
     fav_button.configure(text="★ Saved" if code_text() in cfg["fav"] else "☆ Save crosshair")
@@ -216,7 +243,7 @@ def open_page(name):
     for key in pages:
         pages[key].pack_forget()
         nav[key].configure(fg_color=ACCENT if key == name else "transparent",
-                           text_color="#ffffff" if key == name else FG)
+                           text_color="#05121a" if key == name else FG)
     pages[name].pack(fill="both", expand=True)
 
 
@@ -308,7 +335,7 @@ studio = ctk.CTkFrame(pages["Studio"], fg_color=BG)
 studio.pack(fill="both", expand=True)
 stage = ctk.CTkFrame(studio, fg_color=SIDE, corner_radius=16)
 stage.pack(side="left", fill="y")
-preview = tk.Canvas(stage, width=360, height=220, bg="#3a4250", highlightthickness=0)
+preview = tk.Canvas(stage, width=360, height=220, bg="#252c45", highlightthickness=0)
 preview.pack(padx=14, pady=14)
 status = label(stage, "", 14, True)
 status.pack()
