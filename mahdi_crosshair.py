@@ -8,7 +8,7 @@ from tkinter import colorchooser, filedialog, messagebox
 
 import customtkinter as ctk
 
-VERSION = 2
+VERSION = 3
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
 
@@ -49,6 +49,15 @@ PRESETS = [MY_CODE] + ["0;P;" + p + ";1b;0" for p in (
     "c;0;0t;4;0l;7;0o;2", "c;0;0l;8;0o;3;0t;1", "c;7;0l;4;0o;0", "c;0;0l;4;0o;0",
     "c;4;d;1;z;4;0b;0", "c;7;d;1;z;6;0b;0", "c;1;0l;3;0o;2;d;1", "c;5;0l;2;0o;2;0t;4",
     "c;0;h;0;d;1;0l;5;0o;5", "c;2;0l;10;0o;5", "c;5;d;1;0l;4;0o;3")]
+
+
+# more crosshairs: 11 shapes in 8 colors, up to 100 in total
+PRESETS += [f"0;P;c;{c};h;{c % 2};0l;{l};0o;{o};0t;{t};d;{d};z;{3 if l else 4};1b;0"
+            for l, o, t, d in ((4, 3, 2, 0), (7, 2, 2, 0), (3, 1, 2, 0), (5, 2, 1, 0),
+                               (4, 4, 4, 0), (8, 5, 2, 0), (2, 3, 2, 1), (6, 0, 2, 0),
+                               (0, 0, 2, 1), (10, 3, 1, 0), (5, 5, 3, 0))
+            for c in (1, 5, 7, 0, 4, 6, 2, 3)]
+del PRESETS[100:]
 
 
 def read_code(code):
@@ -108,7 +117,7 @@ root.geometry("1040x640")
 root.resizable(False, False)
 
 current, cfg, updaters, cards = {}, {"opacity": 100, "x": 0, "y": 0, "theme": "dark"}, [], []
-image, selected = None, None
+image, selected, marked = None, None, None
 show = tk.BooleanVar(value=True)
 SAVE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair.json")
 
@@ -147,8 +156,12 @@ def refresh():
         preview.scale("all", 100, 100, 4, 4)
     status.configure(text="● ACTIVE" if show.get() else "● HIDDEN",
                      text_color="#3ddc84" if show.get() else MUTED)
-    for i, card in enumerate(cards):
-        card.configure(border_color=ACCENT if i == selected else TILE)
+    global marked
+    if marked != selected:
+        for n in (marked, selected):
+            if n is not None and n < len(cards):
+                cards[n].configure(border_color=ACCENT if n == selected else TILE)
+        marked = selected
 
 
 def sync():
@@ -244,17 +257,31 @@ for name in ("Crosshairs", "Designer", "Import", "Settings", "Help"):
                        fg_color="transparent")
     nav[name].pack(fill="x", padx=14, pady=4)
 
-# crosshair cards
-grid = ctk.CTkFrame(pages["Crosshairs"], fg_color=BG)
+# crosshair cards, created 10 at a time so the app opens fast
+gallery = ctk.CTkScrollableFrame(pages["Crosshairs"], fg_color=BG)
+gallery.pack(fill="both", expand=True)
+grid = ctk.CTkFrame(gallery, fg_color=BG)
 grid.pack(anchor="w")
-for i, code in enumerate(PRESETS):
-    card = ctk.CTkFrame(grid, fg_color=TILE, corner_radius=12, border_width=2, border_color=TILE)
-    card.grid(row=i // 4, column=i % 4, padx=5, pady=5)
-    cv = tk.Canvas(card, width=100, height=92, bg=TILE, highlightthickness=0, cursor="hand2")
-    cv.pack(padx=8, pady=8)
-    draw_cross(cv, 50, 46, read_code(code))
-    cv.bind("<Button-1>", lambda e, n=i: use(read_code(PRESETS[n]), n))
-    cards.append(card)
+
+
+def add_cards():
+    for i in range(len(cards), min(len(cards) + 10, len(PRESETS))):
+        card = ctk.CTkFrame(grid, fg_color=TILE, corner_radius=12, border_width=2,
+                            border_color=ACCENT if i == selected else TILE)
+        card.grid(row=i // 5, column=i % 5, padx=4, pady=4)
+        cv = tk.Canvas(card, width=80, height=74, bg=TILE, highlightthickness=0, cursor="hand2")
+        cv.pack(padx=8, pady=8)
+        draw_cross(cv, 40, 37, read_code(PRESETS[i]))
+        cv.bind("<Button-1>", lambda e, n=i: use(read_code(PRESETS[n]), n))
+        cards.append(card)
+    more.configure(text=f"Show more  ({len(cards)} / {len(PRESETS)})")
+    if len(cards) == len(PRESETS):
+        more.pack_forget()
+
+
+more = button(gallery, "Show more", add_cards, fg_color=ACCENT)
+more.pack(fill="x", pady=12, padx=(0, 6))
+add_cards()
 
 
 def row(parent, text):
