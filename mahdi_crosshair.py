@@ -1,4 +1,3 @@
-import base64
 import ctypes
 import gc
 import json
@@ -17,7 +16,6 @@ except Exception:
 VERSION = 15
 UPDATE_URL = "https://raw.githubusercontent.com/m8142839-rgb/mahdi-crosshair/main/mahdi_crosshair.py"
 UPDATE_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_update.py")
-LOGO_FILE = os.path.join(os.getenv("APPDATA", "."), "MahdiCrosshair_logo.png")
 
 
 def version_of(code):
@@ -206,32 +204,6 @@ def save():
         pass
 
 
-def load_logo_data_uri():
-    """Loads the CT crosshair logo from local files next to the script/exe or APPDATA."""
-    candidates = [
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "Gemini_Generated_Image.jpeg"),
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.png"),
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.jpg"),
-        LOGO_FILE,
-    ]
-    for path in candidates:
-        try:
-            with open(path, "rb") as f:
-                raw = f.read()
-            if not raw:
-                continue
-            mime = "image/jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "image/png"
-            try:
-                with open(LOGO_FILE, "wb") as out:
-                    out.write(raw)
-            except OSError:
-                pass
-            return f"data:{mime};base64," + base64.b64encode(raw).decode("ascii")
-        except OSError:
-            continue
-    return ""
-
-
 class Api:
     """Functions that the HTML menu can call."""
 
@@ -248,7 +220,6 @@ class Api:
         return {
             "presets": [tile(c) for c in PRESETS],
             "version": VERSION,
-            "logo": load_logo_data_uri(),
             "state": self.state(),
         }
 
@@ -381,7 +352,7 @@ body.light{--bg:#fff;--panel:#f5f5f5;--item:#fff;--text:#111;--muted:#666;--line
 *{box-sizing:border-box;margin:0}
 body{height:100vh;display:flex;flex-direction:column;overflow:hidden;font:13px "Segoe UI",sans-serif;color:var(--text);background:var(--bg)}
 header{display:flex;align-items:center;gap:8px;padding:0 14px;height:48px;background:var(--panel);border-bottom:2px solid var(--a)}
-.brand-logo{width:30px;height:30px;border-radius:6px;object-fit:cover;border:1px solid var(--a);background:#000;flex:none}
+.brand-mark{width:28px;height:28px;flex:none}
 h1{font-size:15px;margin-right:auto;display:flex;align-items:center;gap:8px}h1 b{color:var(--a)}
 main{flex:1;min-height:0;display:grid;}
 section{padding:14px;overflow:auto;display:flex;flex-direction:column;gap:9px;background:var(--panel)}
@@ -412,31 +383,38 @@ input[type=range]{width:130px;accent-color:var(--a)}input[type=checkbox]{width:1
 #power::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff}
 #power.on{background:#6cb33f;color:#fff;padding:0 0 0 13px;text-align:left}#power.on::after{left:43px}
 
-/* Open animation splash */
-#splash{position:fixed;inset:0;z-index:999;display:grid;place-items:center;background:#070707;transition:opacity .45s ease,visibility .45s ease}
+/* Open animation splash (no photo, glowing arc + title + orange bar) */
+#splash{position:fixed;inset:0;z-index:999;display:grid;place-items:center;background:#050505;transition:opacity .45s ease,visibility .45s ease}
 #splash.hide{opacity:0;visibility:hidden;pointer-events:none}
-.splash-inner{display:flex;flex-direction:column;align-items:center;gap:14px;animation:splashPop .75s cubic-bezier(.22,1,.36,1) both}
-.splash-ring{position:relative;width:138px;height:138px;display:grid;place-items:center}
-.splash-ring::before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid transparent;border-top-color:var(--a);border-right-color:rgba(255,122,0,.35);animation:spinRing 1.15s linear infinite}
-.splash-logo{width:116px;height:116px;border-radius:18px;object-fit:cover;box-shadow:0 0 36px rgba(255,122,0,.45)}
-.splash-title{font-size:20px;font-weight:700;letter-spacing:.6px;color:#fff}
+.splash-box{display:flex;flex-direction:column;align-items:center;gap:18px;animation:splashIn .65s cubic-bezier(.22,1,.36,1) both}
+.splash-orb{position:relative;width:136px;height:136px;display:grid;place-items:center;border-radius:26px;background:radial-gradient(circle,rgba(255,122,0,.22) 0%,rgba(255,122,0,0) 72%)}
+.splash-arc{position:absolute;inset:10px;width:116px;height:116px;filter:drop-shadow(0 0 12px rgba(255,122,0,.65));animation:arcSpin 1.35s linear infinite}
+.splash-title{font-size:22px;font-weight:700;letter-spacing:.3px;color:#fff;display:flex;align-items:baseline;gap:6px}
 .splash-title b{color:var(--a)}
-.splash-bar{width:180px;height:3px;border-radius:99px;background:#222;overflow:hidden}
-.splash-bar i{display:block;height:100%;width:0;background:var(--a);animation:loadBar 1.15s ease forwards}
-@keyframes splashPop{0%{opacity:0;transform:scale(.82) translateY(10px)}100%{opacity:1;transform:scale(1) translateY(0)}}
-@keyframes spinRing{to{transform:rotate(360deg)}}
-@keyframes loadBar{0%{width:0}70%{width:85%}100%{width:100%}}
+.splash-line{width:236px;height:4px;border-radius:99px;background:var(--a);box-shadow:0 0 14px rgba(255,122,0,.55);transform-origin:left;animation:lineGrow 1.15s cubic-bezier(.22,1,.36,1) both}
+@keyframes splashIn{0%{opacity:0;transform:translateY(12px) scale(.96)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes arcSpin{to{transform:rotate(360deg)}}
+@keyframes lineGrow{0%{transform:scaleX(.08);opacity:.4}100%{transform:scaleX(1);opacity:1}}
 </style>
 <div id="splash">
-  <div class="splash-inner">
-    <div class="splash-ring">
-      <img id="splash-logo" class="splash-logo" alt="Mahdi Crosshair logo">
+  <div class="splash-box">
+    <div class="splash-orb">
+      <svg class="splash-arc" viewBox="0 0 120 120" fill="none">
+        <defs>
+          <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ff7a00" stop-opacity="0"/>
+            <stop offset="55%" stop-color="#ff7a00" stop-opacity=".75"/>
+            <stop offset="100%" stop-color="#ff9a2e" stop-opacity="1"/>
+          </linearGradient>
+        </defs>
+        <circle cx="60" cy="60" r="48" stroke="url(#arcGrad)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="215 90"/>
+      </svg>
     </div>
-    <div class="splash-title">Mahdi <b>Crosshair</b> <span id="splash-ver" style="font-size:12px;color:#8a8a8a"></span></div>
-    <div class="splash-bar"><i></i></div>
+    <div class="splash-title">Mahdi <b>Crosshair</b></div>
+    <div class="splash-line"></div>
   </div>
 </div>
-<header><h1><img id="hdr-logo" class="brand-logo" alt="Logo">Mahdi <b>Crosshair</b> <span id="ver"></span></h1><button id="edit">Customize</button><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
+<header><h1><svg class="brand-mark" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="11" stroke="#ff7a00" stroke-width="2.2" stroke-dasharray="52 18"/><path d="M16 2v6M16 24v6M2 16h6M24 16h6" stroke="#ff7a00" stroke-width="2.2" stroke-linecap="round"/><circle cx="16" cy="16" r="2.2" fill="#fff"/></svg>Mahdi <b>Crosshair</b> <span id="ver"></span></h1><button id="edit">Customize</button><button id="theme">Light / Dark</button><button id="update" class="main">Check for update</button></header>
 <main>
 <section><div class="row"><b style="margin-right:auto">Crosshair (F6)</b><button id="power"></button></div>
 <div id="stage"><div id="view"></div></div>
@@ -476,15 +454,10 @@ function render(state){S=state;document.body.className=S.theme;
  $("view").innerHTML=S.image?`<img src="data:image/png;base64,${S.image}" style="max-width:280px">`:svg(S.prims,30);
  $("power").className=S.show?"on":"";$("power").textContent=S.show?"ON":"OFF";$("fav").textContent=S.saved?"Saved":"Save";updaters.forEach(u=>u());library()}
 async function sync(){render(await api().state())}
-function applyLogo(src){
- if(!src)return;
- $("hdr-logo").src=src;$("splash-logo").src=src;
-}
 function hideSplash(){
- setTimeout(()=>$("splash").classList.add("hide"),1150);
+ setTimeout(()=>$("splash").classList.add("hide"),1250);
 }
-addEventListener("pywebviewready",async()=>{const start=await api().init();P=start.presets;S=start.state;$("ver").textContent="v"+start.version;$("splash-ver").textContent="v"+start.version;
- applyLogo(start.logo);
+addEventListener("pywebviewready",async()=>{const start=await api().init();P=start.presets;S=start.state;$("ver").textContent="v"+start.version;
  Object.keys(FILTERS).forEach(n=>el($("filters"),"button",{textContent:n,onclick:()=>{filter=n;shown=0;library()}}));
  ["Night","Sand","Grass","Sky"].forEach(n=>el($("scenes"),"button",{textContent:n,onclick:()=>$("stage").dataset.bg=n}));
  HEX.forEach((h,n)=>el($("colors"),"button",{className:"dot",style:"background:"+h,onclick:async()=>render(await api().change("c",n))}));
